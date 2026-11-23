@@ -9,6 +9,7 @@ const app = getApps().length === 0 ? initializeApp({
 }) : getApps()[0]
 
 
+
 const adminAuth = getAuth(app)
 
 export {adminAuth};
