@@ -4,6 +4,7 @@ import connectDB from './config/db.js'
 import cors from 'cors'
 import authRoutes from './routes/authRoutes.js'
 import categoryRoutes from './routes/categoryRoutes.js'
+import ClinicSettingRoutes from './routes/clinicSettingRoutes.js'
 
 const app = express()
 
@@ -15,12 +16,13 @@ app.use(express.json())
 
 app.use("/api/v1/auth", authRoutes)
 app.use("/api/v1/categories", categoryRoutes)
+app.use("/api/v1/clinic-settings", ClinicSettingRoutes)
 
 
-app.get("/",(req, res)=>{
+app.get("/", (req, res) => {
     res.send("<h1> Hello </h1>")
 })
 
-app.listen(process.env.PORT, (req, res)=>{
+app.listen(process.env.PORT, (req, res) => {
     console.log(`app listening on PORT ${process.env.PORT}`)
 })
