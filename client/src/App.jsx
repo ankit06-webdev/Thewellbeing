@@ -1,5 +1,6 @@
 import './App.css'
 import Login from './pages/Login'
+import Services from './pages/Services'
 function App() {
 
   return (
@@ -9,6 +10,7 @@ function App() {
         HELLO  this is ankit
         </div>
         <Login/>
+        <Services/>
     </>
   )
 }

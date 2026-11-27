@@ -52,7 +52,7 @@ const createCategories = async (req, res) => {
 const updateCategory = async (req, res) => {
 
     try {
-        const updatedCategory = await ServiceCategory.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true })
+        const updatedCategory = await ServiceCategory.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true })
         if (!updatedCategory) {
 
             return res.status(404).json({
@@ -84,7 +84,7 @@ const updateCategory = async (req, res) => {
 const deleteCategory = async (req, res) => {
 
     try {
-        const deletedCategory = await ServiceCategory.findByIdAndUpdate(req.params.id, {isActive: false}, { new: true, runValidators: true })
+        const deletedCategory = await ServiceCategory.findByIdAndUpdate(req.params.id, {isActive: false}, { returnDocument: 'after', runValidators: true })
         
         if (!deletedCategory) {
 
@@ -109,4 +109,4 @@ const deleteCategory = async (req, res) => {
 }
 
 
-export default { getCategories, createCategories, updateCategory, deleteCategory }
+export { getCategories, createCategories, updateCategory, deleteCategory }
