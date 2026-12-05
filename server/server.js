@@ -6,11 +6,14 @@ import authRoutes from './routes/authRoutes.js'
 import categoryRoutes from './routes/categoryRoutes.js'
 import ClinicSettingRoutes from './routes/clinicSettingRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
+import paymentRoutes from './routes/paymentRoutes.js'
+
 
 const app = express()
 
 configDotenv()
 connectDB();
+
 app.use(cors())
 app.use(express.json())
 
@@ -19,6 +22,7 @@ app.use("/api/v1/auth", authRoutes)
 app.use("/api/v1/categories", categoryRoutes)
 app.use("/api/v1/clinic-settings", ClinicSettingRoutes)
 app.use("/api/v1/bookings", bookingRoutes)
+app.use("/api/v1/payment", paymentRoutes)
 
 
 app.get("/", (req, res) => {
