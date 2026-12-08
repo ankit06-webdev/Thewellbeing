@@ -32,7 +32,7 @@ const Services = () => {
             const res = await api.post('/bookings/initiate', {
                 "category": catId,
                 "sessionMode": "online",
-                "bookingDate": "2026-12-16 ",
+                "bookingDate": "2026-12-22",
                 "slotTime": {
                     "startTime": "10:00",
                     "endTime": "10:50"

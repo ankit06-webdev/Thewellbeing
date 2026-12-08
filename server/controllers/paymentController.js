@@ -1,28 +1,35 @@
 import crypto from "crypto"
 import { Booking } from "../models/Booking.js"
+import { sendBookingConfirmationEmail } from "../services/emailService.js";
 
 const isValidSignature = (payload, secret, signature) => {
 
-            const expectedSignature = crypto
-            .createHmac('sha256', secret)
-            .update(payload)
-            .digest('hex');
+    const expectedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(payload)
+        .digest('hex');
 
-        const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
-        const signatureBuffer = Buffer.from(signature, 'utf8');
+    const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
+    const signatureBuffer = Buffer.from(signature, 'utf8');
 
-        const isAuthentic =
-            expectedBuffer.length === signatureBuffer.length &&
-            crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
+    const isAuthentic =
+        expectedBuffer.length === signatureBuffer.length &&
+        crypto.timingSafeEqual(expectedBuffer, signatureBuffer);
 
-        return isAuthentic
+    return isAuthentic
 }
 
 const confirmBookingPayment = async (orderId, paymentId) => {
 
-    const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' })
+    const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email').populate('category', 'title')
 
     if (updatedBooking) {
+        const emailSent = await sendBookingConfirmationEmail(updatedBooking)
+
+        if (emailSent){
+            await Booking.findByIdAndUpdate(updatedBooking._id, { 'remindersSent.confirmation': true })
+        }
+
         return { status: 200, success: true, message: 'Booking Confirmed', data: updatedBooking };
     }
 
@@ -75,7 +82,7 @@ const handleWebhook = async (req, res) => {
             return res.status(400).json({ success: false, message: "Signature not found" })
         }
         const payload = JSON.stringify(req.body)
-        const secret = process.env.RAZORPAY_WEBHOOK_SECRET 
+        const secret = process.env.RAZORPAY_WEBHOOK_SECRET
 
         const isAuthentic = isValidSignature(payload, secret, signature)
 

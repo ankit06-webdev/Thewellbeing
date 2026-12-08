@@ -162,4 +162,78 @@ const initiateBooking = async (req, res) => {
     }
 }
 
-export { getAvailableSlots, initiateBooking }
+const getMyBookings = async (req, res) => {
+    try {
+        const user = await User.findOne({ firebaseUid: req.user.uid }).lean()
+
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found"
+            })
+        }
+        const bookings = await Booking.find({ client: user._id }).populate('category', 'title slug durationMinutes priceINR').sort({ createdAt: -1 }).lean().select('-__v')
+
+        res.status(200).json({ success: true, count: bookings.length, data: bookings })
+
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({
+            message: "Failed to fetch bookings"
+        })
+    }
+
+}
+
+const getAllBookingsAdmin = async (req, res) => {
+    try {
+        const filter = {}
+
+        if (req.query.status) {
+            filter.bookingStatus = req.query.status
+        }
+
+        if (req.query.date) {
+            filter.bookingDate = req.query.date
+        }
+        const bookings = await Booking.find(filter).populate('category', 'title slug durationMinutes priceINR').populate('client', 'fullName email phone').sort({ createdAt: -1 }).lean().select('+adminPrivateNotes -__v')
+
+        res.status(200).json({ success: true, count: bookings.length, data: bookings })
+
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({
+            message: "Failed to fetch bookings"
+        })
+    }
+
+}
+
+const updateAdminNotes = async (req, res) => {
+    try {
+        const { adminPrivateNotes } = req.body
+
+        if (adminPrivateNotes === undefined) {
+            return res.status(400).json({
+                message: "Notes not found"
+            })
+        }
+
+        const updatedBooking = await Booking.findByIdAndUpdate(req.params.id, { adminPrivateNotes }, { returnDocument: 'after' }).select('+adminPrivateNotes -__v')
+
+        if (!updatedBooking) {
+            return res.status(404).json({
+                message: "Booking not found"
+            })
+        }
+
+        res.status(200).json({ success: true, data: updatedBooking, message: "Admin notes updated" })
+
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({
+            message: "Failed to update notes"
+        })
+    }
+}
+
+export { getAvailableSlots, initiateBooking, getMyBookings, getAllBookingsAdmin, updateAdminNotes}
