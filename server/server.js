@@ -7,13 +7,14 @@ import categoryRoutes from './routes/categoryRoutes.js'
 import ClinicSettingRoutes from './routes/clinicSettingRoutes.js'
 import bookingRoutes from './routes/bookingRoutes.js'
 import paymentRoutes from './routes/paymentRoutes.js'
-
+import postRoutes from './routes/postRoutes.js'
+import {startReminderJob} from './jobs/reminderJob.js'
 
 const app = express()
 
 configDotenv()
 connectDB();
-
+startReminderJob()
 app.use(cors())
 app.use(express.json())
 
@@ -23,6 +24,7 @@ app.use("/api/v1/categories", categoryRoutes)
 app.use("/api/v1/clinic-settings", ClinicSettingRoutes)
 app.use("/api/v1/bookings", bookingRoutes)
 app.use("/api/v1/payment", paymentRoutes)
+app.use("/api/v1/posts", postRoutes)
 
 
 app.get("/", (req, res) => {

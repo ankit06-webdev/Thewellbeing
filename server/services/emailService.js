@@ -13,6 +13,7 @@ const transporter = nodemailer.createTransport({
 
 
 
+
 const sendBookingConfirmationEmail = async (booking) => {
     try {
         if (!booking.client?.email) {
@@ -51,4 +52,48 @@ const sendBookingConfirmationEmail = async (booking) => {
     }
 }
 
-export { sendBookingConfirmationEmail }
+const sendSessionReminderEmail = async (booking, reminderType) => {
+    try {
+        if(!booking.client?.email){
+            return false
+        }
+
+
+        const subject = reminderType === '24h' ?  "Reminder: Your session is tomorrow - The Wellbeing Clinic" : "Reminder: Your session starts in 1 hour - The Wellbeing Clinic"
+        
+        const reminderMessage = reminderType === '24h' ? "This is a gentle reminder that your session is scheduled for tomorrow." : "Your session starts in about 1 hour. Please be ready 5 minutes early in a quiet space."
+
+
+        await transporter.sendMail({
+            from: process.env.EMAIL_USER, // sender address
+            to: booking.client.email, // list of recipients
+            subject: subject, // subject line
+            text: `${booking.client.fullName},
+             ${booking.category.title}, 
+             ${booking.bookingDate}, 
+             ${booking.slotTime.startTime}–${booking.slotTime.endTime},
+              ${booking.sessionMode}`, // plain text body
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #1e293b;">
+                    <h2 style="color: #0f766e; margin-top: 0;">Session Reminder — The Wellbeing Clinic</h2>
+                    <p>Hi <b>${booking.client.fullName}</b>,</p>
+                    <p>${reminderMessage}</p>
+                        <div style="background: #f4f7f4; padding: 16px; border-radius: 8px; margin: 16px 0;">
+                            <p style="margin: 6px 0;"><b>Service:</b> ${booking.category.title}</p>
+                            <p style="margin: 6px 0;"><b>Date:</b> ${booking.bookingDate}</p>
+                            <p style="margin: 6px 0;"><b>Time:</b> ${booking.slotTime.startTime} – ${booking.slotTime.endTime}</p>
+                            <p style="margin: 6px 0;"><b>Mode:</b> ${booking.sessionMode}</p>
+                        </div>
+                    <p style="font-size: 13px; color: #64748b;">Warm regards,<br/>The Wellbeing Clinic</p>
+                </div>
+                `
+        });
+
+        return true
+    } catch (error) {
+        console.error(error)
+        return false
+    }
+}
+
+export { sendBookingConfirmationEmail, sendSessionReminderEmail }

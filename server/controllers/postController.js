@@ -1,4 +1,4 @@
-import { Post } from "../models/Post";
+import { Post } from "../models/Post.js";
 
 const publishedPosts = async (req, res) => {
     try {
@@ -194,4 +194,4 @@ const deletePost = async (req, res) => {
     }
 
 }
-export { publishedPosts, getPostBySlug, getAllPostsAdmin, createPost, updatePost }
+export { publishedPosts, getPostBySlug, getAllPostsAdmin, createPost, updatePost,  deletePost}  
