@@ -1,5 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useMotionValueEvent,
+} from 'framer-motion';
 import { Menu, X, ArrowRight, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import logo from '../assets/logo.jpg';
@@ -7,7 +13,23 @@ import logo from '../assets/logo.jpg';
 export const Navbar = () => {
   const { user, dbUser, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
+  const lastScrollY = useRef(0);
   const navigate = useNavigate();
+
+  const { scrollY } = useScroll();
+
+  useMotionValueEvent(scrollY, 'change', (latest) => {
+    const previous = lastScrollY.current;
+    if (isMobileMenuOpen || latest <= 80) {
+      setIsHidden(false);
+    } else if (latest > previous && latest > 80) {
+      setIsHidden(true);
+    } else if (latest < previous) {
+      setIsHidden(false);
+    }
+    lastScrollY.current = latest;
+  });
 
   const handleLogout = async () => {
     await logout();
@@ -30,7 +52,12 @@ export const Navbar = () => {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-alabaster/95 backdrop-blur border-b border-ink-900/10">
+    <motion.header
+      initial={{ y: 0 }}
+      animate={{ y: isHidden ? '-100%' : 0 }}
+      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      className="sticky top-0 z-40 bg-alabaster/95 backdrop-blur-md border-b border-ink-900/10 will-change-transform"
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
         {/* Brand Logo */}
         <Link
@@ -109,8 +136,9 @@ export const Navbar = () => {
           {/* Mobile Menu Toggle */}
           <button
             onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-            className="lg:hidden p-2 rounded-lg border border-ink-900/15 text-ink-900 hover:bg-sand transition"
+            className="lg:hidden p-2 rounded-lg border border-ink-900/15 text-ink-900 hover:bg-sand transition cursor-pointer"
             aria-label="Toggle Menu"
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -118,47 +146,57 @@ export const Navbar = () => {
       </div>
 
       {/* Mobile Drawer */}
-      {isMobileMenuOpen && (
-        <div className="lg:hidden border-t border-ink-900/10 bg-alabaster px-4 py-3 space-y-1">
-          <NavLink to="/" end onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
-            Home
-          </NavLink>
-          <NavLink to="/book" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
-            Book Session
-          </NavLink>
-          <NavLink to="/blog" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
-            Journal
-          </NavLink>
-          {user && (
-            <NavLink to="/portal" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
-              Client Portal
-            </NavLink>
-          )}
-          {dbUser?.role === 'admin' && (
-            <NavLink to="/admin" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
-              Admin CMS
-            </NavLink>
-          )}
-          <div className="pt-2 border-t border-ink-900/10">
-            {user ? (
-              <button
-                onClick={handleLogout}
-                className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-terracotta-500 hover:bg-sand transition"
-              >
-                Logout
-              </button>
-            ) : (
-              <Link
-                to="/login"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="block w-full px-3 py-2.5 rounded-lg text-sm font-semibold text-sage-700 hover:bg-sand transition"
-              >
-                Login
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-    </header>
+      <AnimatePresence initial={false}>
+        {isMobileMenuOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:hidden overflow-hidden border-t border-ink-900/10 bg-alabaster"
+          >
+            <div className="px-4 py-3 space-y-1">
+              <NavLink to="/" end onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                Home
+              </NavLink>
+              <NavLink to="/book" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                Book Session
+              </NavLink>
+              <NavLink to="/blog" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                Journal
+              </NavLink>
+              {user && (
+                <NavLink to="/portal" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                  Client Portal
+                </NavLink>
+              )}
+              {dbUser?.role === 'admin' && (
+                <NavLink to="/admin" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                  Admin CMS
+                </NavLink>
+              )}
+              <div className="pt-2 border-t border-ink-900/10">
+                {user ? (
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-terracotta-500 hover:bg-sand transition cursor-pointer"
+                  >
+                    Logout
+                  </button>
+                ) : (
+                  <Link
+                    to="/login"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block w-full px-3 py-2.5 rounded-lg text-sm font-semibold text-sage-700 hover:bg-sand transition"
+                  >
+                    Login
+                  </Link>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.header>
   );
 };
