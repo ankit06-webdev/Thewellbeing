@@ -4,18 +4,28 @@ import { User } from "../models/User.js"
 import { ServiceCategory } from "../models/ServiceCategory.js"
 import razorpay from "../config/razorpay.js";
 
+const YYYY_MM_DD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const getTodayIST = () =>
+    new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+const getDayOfWeekIST = (dateStr) => {
+    // 12:00 IST equals 06:30 UTC on the exact same calendar day regardless of server TZ
+    return new Date(`${dateStr}T12:00:00+05:30`).getUTCDay();
+};
+
 const getAvailableSlots = async (req, res) => {
     try {
         const choosenDate = req.query.date
-        if (choosenDate < new Date().toLocaleDateString('en-CA')) {
+        if (!choosenDate || !YYYY_MM_DD_REGEX.test(choosenDate)) {
             return res.status(400).json({
-                message: "Choosen a PAST Date"
+                message: "Please provide a valid date in YYYY-MM-DD format"
             })
         }
 
-        if (!choosenDate) {
+        if (choosenDate < getTodayIST()) {
             return res.status(400).json({
-                message: "Date not Choosen"
+                message: "Choosen a PAST Date"
             })
         }
 
@@ -27,7 +37,7 @@ const getAvailableSlots = async (req, res) => {
         }
 
         const blockedDay = settings.blockedDates.find((b) => (
-            new Date(b.date).toISOString().split('T')[0] === choosenDate
+            new Date(b.date).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === choosenDate
         ))
 
         if (blockedDay) {
@@ -38,7 +48,7 @@ const getAvailableSlots = async (req, res) => {
             })
         }
 
-        const day = new Date(choosenDate).getDay()
+        const day = getDayOfWeekIST(choosenDate)
         const daySchedule = settings.weeklySchedule.find((d) => {
             return d.dayOfWeek === day;
         })
@@ -92,9 +102,9 @@ const initiateBooking = async (req, res) => {
             })
         }
 
-        if (bookingDate < new Date().toLocaleDateString('en-CA')) {
+        if (!YYYY_MM_DD_REGEX.test(bookingDate) || bookingDate < getTodayIST()) {
             return res.status(400).json({
-                message: "Choosen a PAST Date"
+                message: "Please provide today or a future date in YYYY-MM-DD format"
             })
         }
 
@@ -236,4 +246,68 @@ const updateAdminNotes = async (req, res) => {
     }
 }
 
-export { getAvailableSlots, initiateBooking, getMyBookings, getAllBookingsAdmin, updateAdminNotes}
+const updateBookingDetailsAdmin = async (req, res) => {
+    try {
+        const { googleMeetLink, bookingStatus } = req.body
+        const update = {}
+
+        if (googleMeetLink !== undefined) {
+            const trimmed = typeof googleMeetLink === 'string' ? googleMeetLink.trim() : ''
+            if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Meet link must start with http:// or https://"
+                })
+            }
+            update.googleMeetLink = trimmed
+        }
+
+        if (bookingStatus !== undefined) {
+            const allowedStatuses = ['awaiting_payment', 'confirmed', 'completed', 'cancelled']
+            if (!allowedStatuses.includes(bookingStatus)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid booking status"
+                })
+            }
+            update.bookingStatus = bookingStatus
+        }
+
+        if (Object.keys(update).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No valid fields provided to update"
+            })
+        }
+
+        const updatedBooking = await Booking.findByIdAndUpdate(
+            req.params.id,
+            update,
+            { returnDocument: 'after', runValidators: true }
+        )
+            .populate('category', 'title slug durationMinutes priceINR')
+            .populate('client', 'fullName email phone')
+            .select('+adminPrivateNotes -__v')
+
+        if (!updatedBooking) {
+            return res.status(404).json({
+                success: false,
+                message: "Booking not found"
+            })
+        }
+
+        res.status(200).json({
+            success: true,
+            data: updatedBooking,
+            message: "Booking details updated"
+        })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({
+            success: false,
+            message: "Failed to update booking details"
+        })
+    }
+}
+
+export { getAvailableSlots, initiateBooking, getMyBookings, getAllBookingsAdmin, updateAdminNotes, updateBookingDetailsAdmin }

@@ -20,6 +20,14 @@ const sendBookingConfirmationEmail = async (booking) => {
             return false
         }
 
+        const meetLinkText = booking.sessionMode === 'online' && booking.googleMeetLink
+            ? `\nGoogle Meet Link: ${booking.googleMeetLink}`
+            : '';
+
+        const meetLinkHtml = booking.sessionMode === 'online' && booking.googleMeetLink
+            ? `<p style="margin: 12px 0 0;"><a href="${booking.googleMeetLink}" style="display: inline-block; background: #1D6A5B; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
+            : '';
+
         const info = await transporter.sendMail({
             from: process.env.EMAIL_USER, // sender address
             to: booking.client.email, // list of recipients
@@ -28,7 +36,7 @@ const sendBookingConfirmationEmail = async (booking) => {
              ${booking.category.title}, 
              ${booking.bookingDate}, 
              ${booking.slotTime.startTime}–${booking.slotTime.endTime},
-              ${booking.sessionMode}`, // plain text body
+              ${booking.sessionMode}${meetLinkText}`, // plain text body
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #1e293b;">
                     <h2 style="color: #0f766e; margin-top: 0;">Booking Confirmed — The Wellbeing Clinic</h2>
@@ -40,6 +48,7 @@ const sendBookingConfirmationEmail = async (booking) => {
                             <p style="margin: 6px 0;"><b>Time:</b> ${booking.slotTime.startTime} – ${booking.slotTime.endTime}</p>
                             <p style="margin: 6px 0;"><b>Mode:</b> ${booking.sessionMode}</p>
                             <p style="margin: 6px 0;"><b>Amount Paid:</b> ₹${booking.payment.amountINR}</p>
+                            ${meetLinkHtml}
                         </div>
                     <p style="font-size: 13px; color: #64748b;">Warm regards,<br/>The Wellbeing Clinic</p>
                 </div>
@@ -64,6 +73,14 @@ const sendSessionReminderEmail = async (booking, reminderType) => {
         const reminderMessage = reminderType === '24h' ? "This is a gentle reminder that your session is scheduled for tomorrow." : "Your session starts in about 1 hour. Please be ready 5 minutes early in a quiet space."
 
 
+        const meetLinkText = booking.sessionMode === 'online' && booking.googleMeetLink
+            ? `\nGoogle Meet Link: ${booking.googleMeetLink}`
+            : '';
+
+        const meetLinkHtml = booking.sessionMode === 'online' && booking.googleMeetLink
+            ? `<p style="margin: 12px 0 0;"><a href="${booking.googleMeetLink}" style="display: inline-block; background: #1D6A5B; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
+            : '';
+
         await transporter.sendMail({
             from: process.env.EMAIL_USER, // sender address
             to: booking.client.email, // list of recipients
@@ -72,7 +89,7 @@ const sendSessionReminderEmail = async (booking, reminderType) => {
              ${booking.category.title}, 
              ${booking.bookingDate}, 
              ${booking.slotTime.startTime}–${booking.slotTime.endTime},
-              ${booking.sessionMode}`, // plain text body
+              ${booking.sessionMode}${meetLinkText}`, // plain text body
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #1e293b;">
                     <h2 style="color: #0f766e; margin-top: 0;">Session Reminder — The Wellbeing Clinic</h2>
@@ -83,6 +100,7 @@ const sendSessionReminderEmail = async (booking, reminderType) => {
                             <p style="margin: 6px 0;"><b>Date:</b> ${booking.bookingDate}</p>
                             <p style="margin: 6px 0;"><b>Time:</b> ${booking.slotTime.startTime} – ${booking.slotTime.endTime}</p>
                             <p style="margin: 6px 0;"><b>Mode:</b> ${booking.sessionMode}</p>
+                            ${meetLinkHtml}
                         </div>
                     <p style="font-size: 13px; color: #64748b;">Warm regards,<br/>The Wellbeing Clinic</p>
                 </div>

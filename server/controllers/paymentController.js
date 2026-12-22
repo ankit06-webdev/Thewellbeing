@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import { Booking } from "../models/Booking.js"
 import { sendBookingConfirmationEmail } from "../services/emailService.js";
+import { createGoogleMeetEvent } from "../services/googleCalendarService.js";
 
 const isValidSignature = (payload, secret, signature) => {
 
@@ -24,6 +25,18 @@ const confirmBookingPayment = async (orderId, paymentId) => {
     const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email').populate('category', 'title')
 
     if (updatedBooking) {
+        if (updatedBooking.sessionMode === 'online' && !updatedBooking.googleMeetLink) {
+            const { googleMeetLink, googleCalendarEventId } = await createGoogleMeetEvent(updatedBooking);
+            if (googleMeetLink || googleCalendarEventId) {
+                const meetUpdate = {};
+                if (googleMeetLink) meetUpdate.googleMeetLink = googleMeetLink;
+                if (googleCalendarEventId) meetUpdate.googleCalendarEventId = googleCalendarEventId;
+                await Booking.findByIdAndUpdate(updatedBooking._id, meetUpdate);
+                if (googleMeetLink) updatedBooking.googleMeetLink = googleMeetLink;
+                if (googleCalendarEventId) updatedBooking.googleCalendarEventId = googleCalendarEventId;
+            }
+        }
+
         const emailSent = await sendBookingConfirmationEmail(updatedBooking)
 
         if (emailSent){
@@ -81,8 +94,17 @@ const handleWebhook = async (req, res) => {
         if (!signature) {
             return res.status(400).json({ success: false, message: "Signature not found" })
         }
-        const payload = JSON.stringify(req.body)
+
         const secret = process.env.RAZORPAY_WEBHOOK_SECRET
+        if (!secret) {
+            console.error('[PaymentWebhook] RAZORPAY_WEBHOOK_SECRET is not configured')
+            return res.status(500).json({ success: false, message: "Webhook secret not configured" })
+        }
+
+        const payload = req.rawBody
+        if (!payload) {
+            return res.status(400).json({ success: false, message: "Raw webhook payload missing" })
+        }
 
         const isAuthentic = isValidSignature(payload, secret, signature)
 
@@ -90,12 +112,17 @@ const handleWebhook = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid payment signature' });
         }
 
-        if (req.body.event !== 'payment.captured') {
+        if (req.body?.event !== 'payment.captured') {
             return res.status(200).json({ received: true })
         }
 
-        const orderId = req.body.payload.payment.entity.order_id
-        const paymentId = req.body.payload.payment.entity.id
+        const paymentEntity = req.body?.payload?.payment?.entity
+        if (!paymentEntity?.order_id || !paymentEntity?.id) {
+            return res.status(400).json({ success: false, message: "Incomplete payment webhook payload" })
+        }
+
+        const orderId = paymentEntity.order_id
+        const paymentId = paymentEntity.id
 
         const result = await confirmBookingPayment(orderId, paymentId)
         return res.status(result.status).json(result)

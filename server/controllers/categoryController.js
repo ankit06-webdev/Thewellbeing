@@ -17,14 +17,37 @@ const getCategories = async (req, res) => {
     }
 
 }
+const getCategoriesAdmin = async (req, res) => {
+    try {
+        const categories = await ServiceCategory.find({}).sort({ isActive: -1, createdAt: 1 }).select('-__v').lean()
+        res.status(200).json({
+            success: true,
+            count: categories.length,
+            data: categories
+        })
+    } catch (error) {
+        console.error(error)
+        res.status(500).json({
+            message: "Failed to get categories",
+            success: false
+        })
+    }
+
+}
 
 const createCategories = async (req, res) => {
     const { title, slug, description, durationMinutes, priceINR, allowedModes, customQuestionnaire, isActive } = req.body
 
     try {
-        if (!title || !slug || !description || !priceINR) {
+        if (!title || !slug || !description || priceINR === undefined || priceINR === null || priceINR === '') {
             return res.status(400).json({
                 message: "Title, slug, description, and price are required"
+            })
+        }
+
+        if (Number.isNaN(Number(priceINR)) || Number(priceINR) < 0) {
+            return res.status(400).json({
+                message: "Price must be a valid non-negative number"
             })
         }
 
@@ -52,7 +75,45 @@ const createCategories = async (req, res) => {
 const updateCategory = async (req, res) => {
 
     try {
-        const updatedCategory = await ServiceCategory.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true })
+        const allowedFields = [
+            'title',
+            'slug',
+            'description',
+            'durationMinutes',
+            'priceINR',
+            'allowedModes',
+            'customQuestionnaire',
+            'isActive',
+        ]
+        const updatePayload = {}
+        for (const field of allowedFields) {
+            if (req.body[field] !== undefined) {
+                updatePayload[field] = req.body[field]
+            }
+        }
+
+        if (Object.keys(updatePayload).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No valid category fields provided to update"
+            })
+        }
+
+        if (
+            updatePayload.priceINR !== undefined &&
+            (Number.isNaN(Number(updatePayload.priceINR)) || Number(updatePayload.priceINR) < 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Price must be a valid non-negative number"
+            })
+        }
+
+        const updatedCategory = await ServiceCategory.findByIdAndUpdate(
+            req.params.id,
+            updatePayload,
+            { returnDocument: 'after', runValidators: true }
+        )
         if (!updatedCategory) {
 
             return res.status(404).json({
@@ -109,4 +170,4 @@ const deleteCategory = async (req, res) => {
 }
 
 
-export { getCategories, createCategories, updateCategory, deleteCategory }
+export { getCategories, getCategoriesAdmin, createCategories, updateCategory, deleteCategory }

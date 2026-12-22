@@ -1,120 +1,303 @@
-import api from "../services/api"
-import { auth } from "../config/firebase"
-import { useState, useEffect } from "react"
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  ArrowRight,
+  Clock,
+  MapPin,
+  Video,
+  ShieldCheck,
+  Search,
+  RefreshCw,
+  AlertCircle,
+  CalendarClock,
+  Sparkles,
+  Loader2,
+} from 'lucide-react';
+import api from '../services/api';
+import clinicRoomImg from '../assets/clinic-room.jpg';
 
-const Services = () => {
-    const [categories, setCategories] = useState([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState(null)
+const MODE_FILTERS = [
+  { id: 'all', label: 'All Services' },
+  { id: 'online', label: 'Online (Google Meet)' },
+  { id: 'offline', label: 'In-Clinic' },
+];
 
-    useEffect(() => {
-        const fetchCategories = async () => {
-            try {
-                const response = await api.get('/categories')
-                setCategories(response.data.data)
-            } catch (error) {
-                setError("Failed to load services")
-            } finally {
-                setLoading(false)
-            }
-        }
-        fetchCategories()
-    }, [])
+export default function Services() {
+  const [categories, setCategories] = useState([]);
+  const [clinicSettings, setClinicSettings] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [modeFilter, setModeFilter] = useState('all');
+  const [query, setQuery] = useState('');
 
-    const handlerBookSession = async (catId) => {
-        try {
+  useEffect(() => {
+    let active = true;
+    const loadData = async () => {
+      try {
+        const [catRes, settingsRes] = await Promise.allSettled([
+          api.get('/categories'),
+          api.get('/clinic-settings'),
+        ]);
+        if (!active) return;
 
-            if (!auth.currentUser) {
-                return alert("Please login first")
-            }
-
-            const token = await auth.currentUser.getIdToken()
-            const res = await api.post('/bookings/initiate', {
-                "category": catId,
-                "sessionMode": "online",
-                "bookingDate": "2026-12-22",
-                "slotTime": {
-                    "startTime": "10:00",
-                    "endTime": "10:50"
-                },
-                "intakeResponses": [
-                    {
-                        "questionText": "How long have you been experiencing these symptoms?",
-                        "answer": "Around 3 months"
-                    }
-                ]
-            }, {
-                headers: { "Authorization": `Bearer ${token}` }
-            })
-
-            console.log(res.data)
-
-            var options = {
-                "key": res.data.keyId, 
-                "amount": res.data.data.payment.amountINR * 100, 
-                "currency": "INR",
-                "name": "TheWellBeing", 
-                // "description": "Test Transaction",
-                // "image": "https://example.com/your_logo",
-                "order_id": res.data.razorpayOrderId, 
-                "handler": async function (rzpResponse) {
-                    try {
-                        const verifyRes = await api.post('/payment/verify', rzpResponse, { headers: { Authorization: `Bearer ${token}` } })
-                        console.log(verifyRes.data)
-                        alert("Booking Confirmed!")
-                    } catch (error) {
-                        console.error(error)
-                    }
-                },
-                // "callback_url": "https://eneqd3r9zrjok.x.pipedream.net/",
-                "prefill": { //We recommend using the prefill parameter to auto-fill customer's contact information especially their phone number
-                    "name": auth.currentUser.displayName || "", 
-                    "email": auth.currentUser.email || "",
-                    "contact": auth.currentUser.phoneNumber || "" 
-                },
-                "notes": {
-                    "address": "Razorpay Corporate Office"
-                },
-                "theme": {
-                    "color": "#3399cc"
-                }
-            };
-
-            const rzp1 = new Razorpay(options);
-            rzp1.open()
-
-        } catch (error) {
-            console.error(error)
+        if (catRes.status === 'fulfilled') {
+          const raw = catRes.value.data?.data || catRes.value.data || [];
+          setCategories(Array.isArray(raw) ? raw.filter((c) => c.isActive !== false) : []);
+        } else {
+          setError('Unable to load therapy services right now. Please try again.');
         }
 
+        if (settingsRes.status === 'fulfilled') {
+          setClinicSettings(settingsRes.value.data?.data || settingsRes.value.data || null);
+        }
+      } catch (err) {
+        console.error(err);
+        if (active) setError('Something went wrong while loading services.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
 
-    }
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    if (loading) {
-        return (<p>Loading services...</p>)
-    }
-    if (error) {
-        return (<p>{error}</p>)
-    }
-    if (categories.length === 0) {
-        return (<p>No services available right now.</p>)
-    }
-    return (
-        <>
-            <div>All Services</div>
-            <div>
-                {
-                    categories.map((cat) => {
-                        return (<div key={cat._id}>
-                            {cat.title}, {cat.description}, {cat.durationMinutes}, {cat.priceINR}
+  const filteredCategories = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return categories.filter((cat) => {
+      const allowed =
+        Array.isArray(cat.allowedModes) && cat.allowedModes.length > 0
+          ? cat.allowedModes
+          : ['online', 'offline'];
+      const matchesMode = modeFilter === 'all' || allowed.includes(modeFilter);
+      const matchesQuery =
+        !q ||
+        cat.title?.toLowerCase().includes(q) ||
+        cat.description?.toLowerCase().includes(q);
+      return matchesMode && matchesQuery;
+    });
+  }, [categories, modeFilter, query]);
 
-                            <button className="border-2" onClick={() => handlerBookSession(cat._id)}>Book Session</button>
-                        </div>)
-                    })
-                }
+  const clinicAddress = clinicSettings?.clinicAddress;
+
+  return (
+    <div className="space-y-12 pb-8">
+      {/* Header Banner */}
+      <section className="relative bg-gradient-to-br from-alabaster via-sage-50/70 to-sand/60 border-b border-ink-900/10 overflow-hidden">
+        <img
+          src={clinicRoomImg}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.1]"
+        />
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-18 space-y-5">
+          <div className="inline-flex items-center gap-1.5 bg-sage-100 text-sage-800 text-xs font-semibold uppercase tracking-widest px-3.5 py-1.5 rounded-full">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Therapy Services &amp; Fees</span>
+          </div>
+          <h1 className="font-serif text-4xl sm:text-5xl text-ink-900 max-w-2xl leading-[1.12]">
+            Focused, confidential care paced around what you need.
+          </h1>
+          <p className="text-base text-ink-700 max-w-xl leading-relaxed">
+            Transparent session pricing with no hidden fees. Choose any area of support below to view live availability and book online or in clinic.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-600 pt-1">
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-sage-700" /> 100% Confidential
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Video className="w-4 h-4 text-sage-700" /> Online via Google Meet
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-sage-700" /> In-Clinic by Appointment
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Filter & Search Bar */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {MODE_FILTERS.map((f) => {
+              const active = modeFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setModeFilter(f.id)}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-all cursor-pointer ${
+                    active
+                      ? 'bg-sage-700 text-white shadow-sm'
+                      : 'bg-white text-ink-700 border border-ink-900/10 hover:bg-sand/70'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-ink-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search services..."
+              aria-label="Search services"
+              className="w-full pl-10 pr-4 py-2.5 rounded-full border border-ink-900/15 bg-white text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 focus:border-sage-600"
+            />
+          </div>
+        </div>
+
+        {/* Services Grid */}
+        {loading ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-ink-500">
+            <Loader2 className="w-6 h-6 animate-spin text-sage-700" />
+            <span>Loading consultation services...</span>
+          </div>
+        ) : error ? (
+          <div className="bg-terracotta-500/10 border border-terracotta-500/30 rounded-2xl p-6 text-center space-y-3">
+            <AlertCircle className="w-6 h-6 text-terracotta-500 mx-auto" />
+            <p className="text-sm text-ink-900">{error}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-1.5 bg-sage-700 text-white text-sm font-medium px-5 py-2.5 rounded-full cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : filteredCategories.length === 0 ? (
+          <div className="bg-white rounded-3xl p-10 border border-ink-900/10 text-center space-y-3">
+            <p className="font-serif text-xl text-ink-900">No matching services found</p>
+            <p className="text-sm text-ink-500">
+              Try clearing your search or switching the session format filter.
+            </p>
+            {(modeFilter !== 'all' || query) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModeFilter('all');
+                  setQuery('');
+                }}
+                className="text-sm font-semibold text-sage-700 hover:underline cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {filteredCategories.map((cat, idx) => {
+              const allowed =
+                Array.isArray(cat.allowedModes) && cat.allowedModes.length > 0
+                  ? cat.allowedModes
+                  : ['online', 'offline'];
+              const duration = cat.durationMinutes || cat.durationMins || cat.duration || 50;
+              return (
+                <motion.article
+                  key={cat._id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: Math.min(idx * 0.06, 0.3) }}
+                  className="group bg-white hover:bg-sage-50/40 rounded-3xl p-6 sm:p-7 border border-ink-900/10 hover:border-sage-600/40 shadow-xs hover:shadow-lg transition-all flex flex-col justify-between gap-6"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-sage-100 text-sage-800 px-3 py-1 rounded-full">
+                        <Clock className="w-3.5 h-3.5" />
+                        {duration} mins
+                      </span>
+                      <span className="font-serif text-2xl text-ink-900">
+                        ₹{Number(cat.priceINR).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    <h2 className="font-serif text-2xl text-ink-900">{cat.title}</h2>
+                    <p className="text-sm text-ink-700 leading-relaxed">{cat.description}</p>
+                  </div>
+
+                  <div className="pt-4 border-t border-ink-900/10 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+                      {allowed.includes('online') && (
+                        <span className="inline-flex items-center gap-1 bg-alabaster px-2.5 py-1 rounded-full border border-ink-900/10">
+                          <Video className="w-3.5 h-3.5 text-sage-700" /> Online
+                        </span>
+                      )}
+                      {allowed.includes('offline') && (
+                        <span className="inline-flex items-center gap-1 bg-alabaster px-2.5 py-1 rounded-full border border-ink-900/10">
+                          <MapPin className="w-3.5 h-3.5 text-sage-700" /> In-Clinic
+                        </span>
+                      )}
+                    </div>
+
+                    <Link
+                      to="/book"
+                      state={{ categoryId: cat._id }}
+                      className="inline-flex items-center gap-1.5 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-5 py-2.5 rounded-full transition-colors shadow-xs"
+                    >
+                      <span>Book Session</span>
+                      <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </div>
+                </motion.article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* How Booking Works + Clinic Info Strip */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-4">
+          <div className="lg:col-span-7 bg-sand/60 rounded-3xl p-6 sm:p-8 border border-ink-900/10 space-y-5">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-sage-800">
+              <CalendarClock className="w-4 h-4" /> Simple 4-Step Booking
             </div>
-        </>
-    )
-}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+              {[
+                { n: '01', title: 'Pick Service & Mode', desc: 'Choose online via Google Meet or in-clinic.' },
+                { n: '02', title: 'Select a Live Slot', desc: 'Reserved for 10 minutes while you review.' },
+                { n: '03', title: 'Confirm Securely', desc: 'Instant Razorpay receipt & reminder emails.' },
+              ].map((step) => (
+                <div key={step.n} className="bg-white/90 rounded-2xl p-4 border border-ink-900/5 space-y-1">
+                  <div className="text-xs font-bold text-sage-700">{step.n}</div>
+                  <div className="font-semibold text-ink-900">{step.title}</div>
+                  <p className="text-xs text-ink-600 leading-relaxed">{step.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
 
-export default Services;
+          <div className="lg:col-span-5 bg-sage-800 text-alabaster rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sage-200">
+                <MapPin className="w-4 h-4" /> In-Clinic Visits
+              </div>
+              <h3 className="font-serif text-2xl text-white">Quiet, appointment-only care</h3>
+              <p className="text-sm text-sage-100/90 leading-relaxed">
+                {clinicAddress?.fullAddress
+                  ? `${clinicAddress.fullAddress}${clinicAddress.city ? `, ${clinicAddress.city}` : ''}`
+                  : 'Online consultations across India and private in-clinic visits by appointment.'}
+              </p>
+              {clinicAddress?.landmark && (
+                <p className="text-xs text-sage-200/80">Landmark: {clinicAddress.landmark}</p>
+              )}
+            </div>
+            <Link
+              to="/book"
+              className="inline-flex items-center justify-center gap-2 bg-alabaster hover:bg-white text-sage-800 font-semibold text-sm py-3 rounded-full transition-colors"
+            >
+              <span>Check Available Slots</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

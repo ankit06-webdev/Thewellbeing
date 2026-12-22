@@ -26,9 +26,18 @@ export const Footer = () => {
           </div>
           <div className="flex flex-wrap gap-4 text-sm">
             <Link to="/" className="hover:underline underline-offset-4 text-sage-100">Home</Link>
+            <Link to="/services" className="hover:underline underline-offset-4 text-sage-100">Services</Link>
             <Link to="/book" className="hover:underline underline-offset-4 text-sage-100">Book Session</Link>
             <Link to="/blog" className="hover:underline underline-offset-4 text-sage-100">Journal</Link>
             <Link to="/portal" className="hover:underline underline-offset-4 text-sage-100">Client Portal</Link>
+          </div>
+          <div className="flex flex-wrap gap-4 text-xs mt-3 text-sage-200/85">
+            <Link to="/privacy-policy" className="hover:text-white hover:underline underline-offset-4">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="hover:text-white hover:underline underline-offset-4">
+              Terms &amp; Refund Policy
+            </Link>
           </div>
           <p className="text-xs text-sage-200/70 mt-4 leading-relaxed">
             If you are in immediate distress, please contact local emergency services or Tele-MANAS (24/7 Helpline: 14416).

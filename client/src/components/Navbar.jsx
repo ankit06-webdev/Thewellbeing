@@ -85,12 +85,9 @@ export const Navbar = () => {
           <NavLink to="/" end className={navLinkClass}>
             Home
           </NavLink>
-          <a
-            href="/#services"
-            className="px-3.5 py-2 rounded-full text-sm font-medium text-ink-700 hover:bg-sand transition"
-          >
+          <NavLink to="/services" className={navLinkClass}>
             Services
-          </a>
+          </NavLink>
           <NavLink to="/blog" className={navLinkClass}>
             Journal
           </NavLink>
@@ -158,6 +155,9 @@ export const Navbar = () => {
             <div className="px-4 py-3 space-y-1">
               <NavLink to="/" end onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
                 Home
+              </NavLink>
+              <NavLink to="/services" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
+                Services
               </NavLink>
               <NavLink to="/book" onClick={() => setIsMobileMenuOpen(false)} className={mobileLinkClass}>
                 Book Session
