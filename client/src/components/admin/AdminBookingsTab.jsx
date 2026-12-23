@@ -226,32 +226,44 @@ export default function AdminBookingsTab() {
     <div className="space-y-6">
       {/* Live Analytics KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-sage-800 text-alabaster rounded-2xl p-5 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-sage-200 uppercase tracking-wider font-medium">
-            <span>Total Revenue</span>
-            <IndianRupee className="w-4 h-4" />
+        <div className="relative overflow-hidden bg-gradient-to-br from-sage-800 to-sage-700 text-alabaster rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-sage-100 uppercase tracking-wider font-semibold">
+              Total Revenue
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-4 h-4 text-white" />
+            </span>
           </div>
           <div className="font-serif text-2xl sm:text-3xl text-white">
             {loading ? '—' : `₹${stats.revenue.toLocaleString('en-IN')}`}
           </div>
-          <div className="text-[11px] text-sage-200/80">Paid bookings only</div>
+          <div className="text-[11px] text-sage-100/80">Paid bookings only</div>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-ink-900/10 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-ink-500 uppercase tracking-wider font-medium">
-            <span>Confirmed</span>
-            <CheckCircle2 className="w-4 h-4 text-sage-700" />
+        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
+              Confirmed
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-sage-50 border border-sage-200/80 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4 text-sage-700" />
+            </span>
           </div>
           <div className="font-serif text-2xl sm:text-3xl text-ink-900">
             {loading ? '—' : stats.confirmed}
           </div>
-          <div className="text-[11px] text-ink-500">Active upcoming/open</div>
+          <div className="text-[11px] text-ink-500">Active upcoming &amp; open</div>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-ink-900/10 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-ink-500 uppercase tracking-wider font-medium">
-            <span>Completed</span>
-            <Users className="w-4 h-4 text-sage-700" />
+        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
+              Completed
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-sand/70 flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 text-ink-700" />
+            </span>
           </div>
           <div className="font-serif text-2xl sm:text-3xl text-ink-900">
             {loading ? '—' : stats.completed}
@@ -259,10 +271,14 @@ export default function AdminBookingsTab() {
           <div className="text-[11px] text-ink-500">Total records: {loading ? '—' : stats.total}</div>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-ink-900/10 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-ink-500 uppercase tracking-wider font-medium">
-            <span>Format Split</span>
-            <Video className="w-4 h-4 text-sage-700" />
+        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
+              Format Split
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-terracotta-500/10 flex items-center justify-center shrink-0">
+              <Video className="w-4 h-4 text-terracotta-500" />
+            </span>
           </div>
           <div className="font-serif text-2xl sm:text-3xl text-ink-900">
             {loading ? '—' : `${stats.online} / ${stats.offline}`}

@@ -134,6 +134,28 @@ export default function AdminServicesTab() {
     setFormError('');
   };
 
+  // Close modal with Escape and lock background scroll without layout shift
+  useEffect(() => {
+    if (!formOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !saving) closeForm();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [formOpen, saving]);
+
   const toggleMode = (mode) => {
     setForm((prev) => {
       const exists = prev.allowedModes.includes(mode);
@@ -324,247 +346,280 @@ export default function AdminServicesTab() {
         )}
       </AnimatePresence>
 
-      {/* Create / Edit Drawer Card */}
-      <AnimatePresence initial={false}>
+      {/* Create / Edit Service Modal Popup */}
+      <AnimatePresence>
         {formOpen && (
-          <motion.form
-            onSubmit={handleSubmit}
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.25 }}
-            className="bg-white rounded-3xl p-6 sm:p-7 border border-sage-600/35 shadow-lg space-y-6"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !saving) closeForm();
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingId ? 'Edit Service Category' : 'Add New Service Category'}
+            className="fixed inset-0 z-50 bg-ink-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
           >
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-ink-900/10">
-              <h3 className="font-serif text-2xl text-ink-900">
-                {editingId ? 'Edit Service Category' : 'Add New Service Category'}
-              </h3>
-              <button
-                type="button"
-                onClick={closeForm}
-                aria-label="Close form"
-                className="p-2 rounded-full text-ink-500 hover:text-ink-900 hover:bg-sand/70 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {formError && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 p-3 rounded-xl bg-terracotta-500/10 border border-terracotta-500/30 text-xs sm:text-sm text-ink-900"
-              >
-                <AlertCircle className="w-4 h-4 text-terracotta-500 shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Title <span className="text-terracotta-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={form.title}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setForm((prev) => ({
-                      ...prev,
-                      title: value,
-                      slug: slugTouched ? prev.slug : slugify(value),
-                    }));
-                  }}
-                  placeholder="e.g., Individual Therapy"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Slug <span className="text-terracotta-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={form.slug}
-                  onChange={(e) => {
-                    setSlugTouched(true);
-                    setForm((prev) => ({ ...prev, slug: slugify(e.target.value) }));
-                  }}
-                  placeholder="individual-therapy"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Description <span className="text-terracotta-500">*</span>
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={form.description}
-                  onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
-                  placeholder="Briefly explain who this session helps and what clients can expect..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Duration (minutes) <span className="text-terracotta-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  step={5}
-                  required
-                  value={form.durationMinutes}
-                  onChange={(e) => setForm((prev) => ({ ...prev, durationMinutes: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-700 mb-1">
-                  Price in INR (0 for Free) <span className="text-terracotta-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1}
-                  required
-                  value={form.priceINR}
-                  onChange={(e) => setForm((prev) => ({ ...prev, priceINR: e.target.value }))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                />
-              </div>
-            </div>
-
-            {/* Allowed Modes & Active Toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-ink-900/10">
-              <div className="space-y-2">
-                <div className="text-xs font-medium text-ink-700">Allowed Session Modes</div>
-                <div className="flex flex-wrap gap-3">
-                  {[
-                    { value: 'online', label: 'Online (Google Meet)', Icon: Video },
-                    { value: 'offline', label: 'In-Clinic', Icon: MapPin },
-                  ].map(({ value, label, Icon }) => {
-                    const checked = form.allowedModes.includes(value);
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() => toggleMode(value)}
-                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-sage-700 text-white border-sage-700'
-                            : 'bg-alabaster text-ink-700 border-ink-900/15 hover:bg-sand'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-2.5 text-sm font-medium text-ink-900 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm((prev) => ({ ...prev, isActive: e.target.checked }))}
-                  className="w-4 h-4 accent-sage-700 rounded cursor-pointer"
-                />
-                <span>Visible to clients (Active)</span>
-              </label>
-            </div>
-
-            {/* Custom Intake Questionnaire Builder */}
-            <div className="space-y-3 pt-4 border-t border-ink-900/10">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-sm font-semibold text-ink-900">
-                    Custom Intake Questionnaire
-                  </div>
-                  <p className="text-xs text-ink-500">
-                    These questions appear in Step 3 of the booking wizard for this service.
-                  </p>
-                </div>
+            <motion.form
+              onSubmit={handleSubmit}
+              initial={{ opacity: 0, scale: 0.96, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl border border-ink-900/10 shadow-2xl flex flex-col overflow-hidden my-auto"
+            >
+              {/* Sticky Modal Header */}
+              <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-ink-900/10 bg-alabaster/60 shrink-0">
+                <h3 className="font-serif text-xl sm:text-2xl text-ink-900">
+                  {editingId ? 'Edit Service Category' : 'Add New Service Category'}
+                </h3>
                 <button
                   type="button"
-                  onClick={addQuestion}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3 py-1.5 rounded-full cursor-pointer shrink-0"
+                  onClick={closeForm}
+                  disabled={saving}
+                  aria-label="Close form"
+                  className="p-2 rounded-full text-ink-500 hover:text-ink-900 hover:bg-sand/70 cursor-pointer disabled:opacity-50"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Question</span>
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {form.customQuestionnaire.length === 0 ? (
-                <p className="text-xs text-ink-500 bg-alabaster rounded-xl px-4 py-3 border border-ink-900/5">
-                  No custom questions added. Clients will see a single optional note box.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {form.customQuestionnaire.map((q, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-alabaster/70 p-3 rounded-xl border border-ink-900/10"
-                    >
-                      <input
-                        type="text"
-                        value={q.questionText}
-                        onChange={(e) => updateQuestion(idx, { questionText: e.target.value })}
-                        placeholder={`Question ${idx + 1} (e.g., How long have you felt this way?)`}
-                        className="flex-1 px-3 py-2 rounded-lg border border-ink-900/15 bg-white text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                      />
-                      <div className="flex items-center justify-between sm:justify-end gap-3">
-                        <label className="inline-flex items-center gap-1.5 text-xs text-ink-700 cursor-pointer whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={q.isRequired}
-                            onChange={(e) => updateQuestion(idx, { isRequired: e.target.checked })}
-                            className="accent-sage-700"
-                          />
-                          <span>Required</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => removeQuestion(idx)}
-                          aria-label="Remove question"
-                          className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              {/* Scrollable Modal Body */}
+              <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 p-3 rounded-xl bg-terracotta-500/10 border border-terracotta-500/30 text-xs sm:text-sm text-ink-900"
+                  >
+                    <AlertCircle className="w-4 h-4 text-terracotta-500 shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
 
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-ink-900/10">
-              <button
-                type="button"
-                onClick={closeForm}
-                className="px-5 py-2.5 rounded-full text-sm font-medium text-ink-700 hover:bg-sand/70 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm cursor-pointer disabled:opacity-60"
-              >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{editingId ? 'Save Changes' : 'Create Service'}</span>
-              </button>
-            </div>
-          </motion.form>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                      Title <span className="text-terracotta-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={form.title}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setForm((prev) => ({
+                          ...prev,
+                          title: value,
+                          slug: slugTouched ? prev.slug : slugify(value),
+                        }));
+                      }}
+                      placeholder="e.g., Individual Therapy"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                      Slug <span className="text-terracotta-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={form.slug}
+                      onChange={(e) => {
+                        setSlugTouched(true);
+                        setForm((prev) => ({ ...prev, slug: slugify(e.target.value) }));
+                      }}
+                      placeholder="individual-therapy"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                      Description <span className="text-terracotta-500">*</span>
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={form.description}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, description: e.target.value }))
+                      }
+                      placeholder="Briefly explain who this session helps and what clients can expect..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                      Duration (minutes) <span className="text-terracotta-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      step={5}
+                      required
+                      value={form.durationMinutes}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, durationMinutes: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
+                      Price in INR (0 for Free) <span className="text-terracotta-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={form.priceINR}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, priceINR: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                  </div>
+                </div>
+
+                {/* Allowed Modes & Active Toggle */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-ink-900/10">
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-ink-700">Allowed Session Modes</div>
+                    <div className="flex flex-wrap gap-3">
+                      {[
+                        { value: 'online', label: 'Online (Google Meet)', Icon: Video },
+                        { value: 'offline', label: 'In-Clinic', Icon: MapPin },
+                      ].map(({ value, label, Icon }) => {
+                        const checked = form.allowedModes.includes(value);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => toggleMode(value)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                              checked
+                                ? 'bg-sage-700 text-white border-sage-700'
+                                : 'bg-alabaster text-ink-700 border-ink-900/15 hover:bg-sand'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2.5 text-sm font-medium text-ink-900 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isActive}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, isActive: e.target.checked }))
+                      }
+                      className="w-4 h-4 accent-sage-700 rounded cursor-pointer"
+                    />
+                    <span>Visible to clients (Active)</span>
+                  </label>
+                </div>
+
+                {/* Custom Intake Questionnaire Builder */}
+                <div className="space-y-3 pt-4 border-t border-ink-900/10">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-ink-900">
+                        Custom Intake Questionnaire
+                      </div>
+                      <p className="text-xs text-ink-500">
+                        These questions appear in Step 3 of the booking wizard for this service.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addQuestion}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3 py-1.5 rounded-full cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Question</span>
+                    </button>
+                  </div>
+
+                  {form.customQuestionnaire.length === 0 ? (
+                    <p className="text-xs text-ink-500 bg-alabaster rounded-xl px-4 py-3 border border-ink-900/5">
+                      No custom questions added. Clients will see a single optional note box.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {form.customQuestionnaire.map((q, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-alabaster/70 p-3 rounded-xl border border-ink-900/10"
+                        >
+                          <input
+                            type="text"
+                            value={q.questionText}
+                            onChange={(e) =>
+                              updateQuestion(idx, { questionText: e.target.value })
+                            }
+                            placeholder={`Question ${idx + 1} (e.g., How long have you felt this way?)`}
+                            className="flex-1 px-3 py-2 rounded-lg border border-ink-900/15 bg-white text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                          />
+                          <div className="flex items-center justify-between sm:justify-end gap-3">
+                            <label className="inline-flex items-center gap-1.5 text-xs text-ink-700 cursor-pointer whitespace-nowrap">
+                              <input
+                                type="checkbox"
+                                checked={q.isRequired}
+                                onChange={(e) =>
+                                  updateQuestion(idx, { isRequired: e.target.checked })
+                                }
+                                className="accent-sage-700"
+                              />
+                              <span>Required</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => removeQuestion(idx)}
+                              aria-label="Remove question"
+                              className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Sticky Modal Footer */}
+              <div className="flex flex-wrap items-center justify-end gap-3 px-6 py-4 border-t border-ink-900/10 bg-alabaster/60 shrink-0">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  disabled={saving}
+                  className="px-5 py-2.5 rounded-full text-sm font-medium text-ink-700 hover:bg-sand/70 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{editingId ? 'Save Changes' : 'Create Service'}</span>
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
         )}
       </AnimatePresence>
 
