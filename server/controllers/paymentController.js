@@ -1,6 +1,6 @@
 import crypto from "crypto"
 import { Booking } from "../models/Booking.js"
-import { sendBookingConfirmationEmail } from "../services/emailService.js";
+import { sendBookingConfirmationEmail, sendAdminNewBookingEmail } from "../services/emailService.js";
 import { createGoogleMeetEvent } from "../services/googleCalendarService.js";
 
 const isValidSignature = (payload, secret, signature) => {
@@ -22,10 +22,14 @@ const isValidSignature = (payload, secret, signature) => {
 
 const confirmBookingPayment = async (orderId, paymentId) => {
 
-    const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email').populate('category', 'title')
+    const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email phone').populate('category', 'title')
 
     if (updatedBooking) {
-        if (updatedBooking.sessionMode === 'online' && !updatedBooking.googleMeetLink) {
+        const needsCalendarEvent =
+            !updatedBooking.googleCalendarEventId &&
+            !(updatedBooking.sessionMode === 'online' && updatedBooking.googleMeetLink);
+
+        if (needsCalendarEvent) {
             const { googleMeetLink, googleCalendarEventId } = await createGoogleMeetEvent(updatedBooking);
             if (googleMeetLink || googleCalendarEventId) {
                 const meetUpdate = {};
@@ -37,9 +41,12 @@ const confirmBookingPayment = async (orderId, paymentId) => {
             }
         }
 
-        const emailSent = await sendBookingConfirmationEmail(updatedBooking)
+        const [clientEmailResult] = await Promise.allSettled([
+            sendBookingConfirmationEmail(updatedBooking),
+            sendAdminNewBookingEmail(updatedBooking),
+        ]);
 
-        if (emailSent){
+        if (clientEmailResult.status === 'fulfilled' && clientEmailResult.value) {
             await Booking.findByIdAndUpdate(updatedBooking._id, { 'remindersSent.confirmation': true })
         }
 

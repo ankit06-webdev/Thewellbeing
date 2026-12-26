@@ -7,7 +7,6 @@ import {
   MapPin,
   Search,
   RefreshCw,
-  ChevronDown,
   Save,
   CheckCircle2,
   AlertCircle,
@@ -18,17 +17,27 @@ import {
   Lock,
   Mail,
   Phone,
+  ExternalLink,
+  X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../../services/api';
+import {
+  BookingsSkeleton,
+  KpiValueSkeleton,
+  RefreshProgressBar,
+} from './AdminSkeleton';
 
 const STATUS_BADGES = {
   confirmed: 'bg-sage-100 text-sage-800 border-sage-200',
-  completed: 'bg-sand text-ink-700 border-ink-900/10',
-  awaiting_payment: 'bg-amber-50 text-amber-800 border-amber-200',
+  completed: 'bg-white text-ink-700 border-ink-900/15',
+  awaiting_payment: 'bg-sand text-sage-800 border-sage-200',
   cancelled: 'bg-terracotta-500/10 text-terracotta-500 border-terracotta-500/25',
 };
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const PAGE_SIZE = 10;
 
 function normalizeHHMM(value) {
   if (typeof value !== 'string') return '';
@@ -44,12 +53,14 @@ function normalizeHHMM(value) {
   return trimmed;
 }
 
-function formatReadableDate(dateStr) {
+const getTodayIST = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+function formatCompactDate(dateStr) {
   if (!dateStr) return '—';
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
-    weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -62,13 +73,15 @@ export default function AdminBookingsTab() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  // Filters
+  // Filters & pagination
+  const [scheduleFilter, setScheduleFilter] = useState('all'); // 'all' | 'today' | 'upcoming'
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
 
-  // Expanded row & local editable drafts keyed by booking._id
-  const [expandedId, setExpandedId] = useState(null);
+  // Selected booking drawer & local editable drafts keyed by booking._id
+  const [selectedId, setSelectedId] = useState(null);
   const [notesDraft, setNotesDraft] = useState({});
   const [meetDraft, setMeetDraft] = useState({});
   const [statusDraft, setStatusDraft] = useState({});
@@ -129,7 +142,32 @@ export default function AdminBookingsTab() {
     };
   }, [seedDrafts]);
 
-  // Live analytics derived from real booking records
+  // Lock background scroll cleanly when the booking drawer is open
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !savingDetailsId && !savingNotesId) {
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [selectedId, savingDetailsId, savingNotesId]);
+
+  const todayIST = useMemo(() => getTodayIST(), []);
+
   const stats = useMemo(() => {
     const paidBookings = bookings.filter((b) => b.payment?.status === 'paid');
     const revenue = paidBookings.reduce((sum, b) => sum + (Number(b.payment?.amountINR) || 0), 0);
@@ -137,12 +175,34 @@ export default function AdminBookingsTab() {
     const completed = bookings.filter((b) => b.bookingStatus === 'completed').length;
     const online = bookings.filter((b) => b.sessionMode === 'online').length;
     const offline = bookings.filter((b) => b.sessionMode === 'offline').length;
-    return { revenue, confirmed, completed, online, offline, total: bookings.length };
-  }, [bookings]);
+    const todayCount = bookings.filter(
+      (b) => b.bookingDate === todayIST && b.bookingStatus === 'confirmed'
+    ).length;
+    const upcomingCount = bookings.filter(
+      (b) => b.bookingDate && b.bookingDate >= todayIST && b.bookingStatus === 'confirmed'
+    ).length;
+    return {
+      revenue,
+      confirmed,
+      completed,
+      online,
+      offline,
+      total: bookings.length,
+      todayCount,
+      upcomingCount,
+    };
+  }, [bookings, todayIST]);
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return bookings.filter((b) => {
+    const list = bookings.filter((b) => {
+      if (scheduleFilter === 'today') {
+        if (b.bookingDate !== todayIST || b.bookingStatus !== 'confirmed') return false;
+      } else if (scheduleFilter === 'upcoming') {
+        if (!b.bookingDate || b.bookingDate < todayIST || b.bookingStatus !== 'confirmed') {
+          return false;
+        }
+      }
       if (statusFilter !== 'all' && b.bookingStatus !== statusFilter) return false;
       if (dateFilter && b.bookingDate !== dateFilter) return false;
       if (!q) return true;
@@ -153,7 +213,33 @@ export default function AdminBookingsTab() {
         b._id?.toLowerCase().includes(q)
       );
     });
-  }, [bookings, statusFilter, dateFilter, searchQuery]);
+
+    if (scheduleFilter === 'today' || scheduleFilter === 'upcoming') {
+      return [...list].sort((a, b) => {
+        const keyA = `${a.bookingDate || ''} ${normalizeHHMM(a.slotTime?.startTime)}`;
+        const keyB = `${b.bookingDate || ''} ${normalizeHHMM(b.slotTime?.startTime)}`;
+        return keyA.localeCompare(keyB);
+      });
+    }
+    return list;
+  }, [bookings, scheduleFilter, statusFilter, dateFilter, searchQuery, todayIST]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBookings.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBookings = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredBookings.slice(start, start + PAGE_SIZE);
+  }, [filteredBookings, safePage]);
+
+  const selectedBooking = useMemo(
+    () => bookings.find((b) => b._id === selectedId) || null,
+    [bookings, selectedId]
+  );
+
+  const resetPageAnd = (setter) => (value) => {
+    setter(value);
+    setCurrentPage(1);
+  };
 
   const setRowFeedback = (id, type, message) => {
     setFeedbackById((prev) => ({ ...prev, [id]: { type, message } }));
@@ -222,94 +308,127 @@ export default function AdminBookingsTab() {
     }
   };
 
+  const hasActiveFilters =
+    scheduleFilter !== 'all' || statusFilter !== 'all' || Boolean(dateFilter) || Boolean(searchQuery);
+
   return (
-    <div className="space-y-6">
-      {/* Live Analytics KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="relative overflow-hidden bg-gold-gradient text-white rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">
-              Total Revenue
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-              <IndianRupee className="w-4 h-4 text-white" />
-            </span>
+    <div className="space-y-4">
+      {/* Compact KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-gold-gradient text-white rounded-2xl px-4 py-3.5 shadow-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] text-white/90 uppercase tracking-wider font-semibold">
+              Revenue
+            </div>
+            <div className="font-serif text-xl sm:text-2xl text-white tabular-nums mt-0.5 truncate">
+              {loading ? (
+                <KpiValueSkeleton light width="w-24" />
+              ) : (
+                `₹${stats.revenue.toLocaleString('en-IN')}`
+              )}
+            </div>
           </div>
-          <div className="font-serif text-2xl sm:text-3xl text-white">
-            {loading ? '—' : `₹${stats.revenue.toLocaleString('en-IN')}`}
-          </div>
-          <div className="text-[11px] text-white/85">Paid bookings only</div>
+          <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+            <IndianRupee className="w-4 h-4 text-white" />
+          </span>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-ink-900/10 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] text-ink-500 uppercase tracking-wider font-semibold">
               Confirmed
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-sage-50 border border-sage-200/80 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4 text-sage-700" />
-            </span>
+            </div>
+            <div className="font-serif text-xl sm:text-2xl text-ink-900 tabular-nums mt-0.5">
+              {loading ? <KpiValueSkeleton width="w-10" /> : stats.confirmed}
+            </div>
           </div>
-          <div className="font-serif text-2xl sm:text-3xl text-ink-900">
-            {loading ? '—' : stats.confirmed}
-          </div>
-          <div className="text-[11px] text-ink-500">Active upcoming &amp; open</div>
+          <span className="w-8 h-8 rounded-xl bg-sage-50 border border-sage-200/80 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-4 h-4 text-sage-700" />
+          </span>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-ink-900/10 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] text-ink-500 uppercase tracking-wider font-semibold">
               Completed
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-sand/70 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4 text-ink-700" />
-            </span>
+            </div>
+            <div className="font-serif text-xl sm:text-2xl text-ink-900 tabular-nums mt-0.5">
+              {loading ? <KpiValueSkeleton width="w-10" /> : stats.completed}
+            </div>
           </div>
-          <div className="font-serif text-2xl sm:text-3xl text-ink-900">
-            {loading ? '—' : stats.completed}
-          </div>
-          <div className="text-[11px] text-ink-500">Total records: {loading ? '—' : stats.total}</div>
+          <span className="w-8 h-8 rounded-xl bg-sand/70 flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4 text-ink-700" />
+          </span>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ink-500 uppercase tracking-wider font-semibold">
-              Format Split
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-terracotta-500/10 flex items-center justify-center shrink-0">
-              <Video className="w-4 h-4 text-terracotta-500" />
-            </span>
+        <div className="bg-white rounded-2xl px-4 py-3.5 border border-ink-900/10 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] text-ink-500 uppercase tracking-wider font-semibold">
+              Online / Clinic
+            </div>
+            <div className="font-serif text-xl sm:text-2xl text-ink-900 tabular-nums mt-0.5">
+              {loading ? (
+                <KpiValueSkeleton width="w-16" />
+              ) : (
+                `${stats.online} / ${stats.offline}`
+              )}
+            </div>
           </div>
-          <div className="font-serif text-2xl sm:text-3xl text-ink-900">
-            {loading ? '—' : `${stats.online} / ${stats.offline}`}
-          </div>
-          <div className="text-[11px] text-ink-500">Online / In-Clinic</div>
+          <span className="w-8 h-8 rounded-xl bg-sage-50 border border-sage-200/80 flex items-center justify-center shrink-0">
+            <Video className="w-4 h-4 text-sage-700" />
+          </span>
         </div>
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="bg-white rounded-2xl p-4 border border-ink-900/10 shadow-xs flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <div className="flex flex-col sm:flex-row gap-3 flex-1">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-ink-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      {/* Single-Row Compact Filter Toolbar */}
+      <div className="bg-white rounded-2xl p-2.5 sm:p-3 border border-ink-900/10 flex flex-col lg:flex-row lg:items-center gap-2.5">
+        {/* Segmented Schedule Pills */}
+        <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-sand/70 border border-ink-900/5 shrink-0 self-start lg:self-auto">
+          {[
+            { id: 'all', label: `All (${stats.total})` },
+            { id: 'today', label: `Today (${stats.todayCount})` },
+            { id: 'upcoming', label: `Upcoming (${stats.upcomingCount})` },
+          ].map((pill) => {
+            const isActive = scheduleFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => resetPageAnd(setScheduleFilter)(pill.id)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  isActive
+                    ? 'bg-white text-ink-900 shadow-xs'
+                    : 'text-ink-600 hover:text-ink-900'
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Inputs */}
+        <div className="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-[160px]">
+            <Search className="w-3.5 h-3.5 text-ink-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search client, email, service, ID..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 focus:border-sage-600"
+              onChange={(e) => resetPageAnd(setSearchQuery)(e.target.value)}
+              placeholder="Search client, service, ID..."
+              className="w-full pl-8.5 pr-3 py-1.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs sm:text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 focus:border-sage-600"
             />
           </div>
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => resetPageAnd(setStatusFilter)(e.target.value)}
             aria-label="Filter by status"
-            className="px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+            className="px-2.5 py-1.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs sm:text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 shrink-0"
           >
-            <option value="all">All Statuses</option>
+            <option value="all">All Status</option>
             <option value="confirmed">Confirmed</option>
-            <option value="awaiting_payment">Awaiting Payment</option>
+            <option value="awaiting_payment">Awaiting</option>
             <option value="completed">Completed</option>
             <option value="cancelled">Cancelled</option>
           </select>
@@ -317,309 +436,515 @@ export default function AdminBookingsTab() {
           <input
             type="date"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
+            onChange={(e) => resetPageAnd(setDateFilter)(e.target.value)}
             aria-label="Filter by date"
-            className="px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+            className="px-2.5 py-1.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs sm:text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 shrink-0"
           />
 
-          {(statusFilter !== 'all' || dateFilter || searchQuery) && (
+          {hasActiveFilters && (
             <button
               type="button"
               onClick={() => {
+                setScheduleFilter('all');
                 setStatusFilter('all');
                 setDateFilter('');
                 setSearchQuery('');
+                setCurrentPage(1);
               }}
-              className="text-xs font-semibold text-sage-700 hover:underline px-2 cursor-pointer self-center"
+              className="text-xs font-semibold text-sage-800 hover:underline px-1.5 cursor-pointer whitespace-nowrap"
             >
               Clear
             </button>
           )}
-        </div>
 
-        <button
-          type="button"
-          onClick={fetchBookings}
-          disabled={refreshing || loading}
-          className="inline-flex items-center justify-center gap-1.5 text-sm font-medium text-ink-700 bg-alabaster hover:bg-sand px-4 py-2.5 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+          <button
+            type="button"
+            onClick={fetchBookings}
+            disabled={refreshing || loading}
+            title="Refresh bookings"
+            aria-label="Refresh bookings"
+            className="p-2 rounded-xl text-ink-700 bg-alabaster hover:bg-sand border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
+
+      <RefreshProgressBar active={refreshing} />
 
       {/* Error Alert */}
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 p-4 rounded-2xl bg-terracotta-500/10 border border-terracotta-500/30 text-sm text-ink-900"
+          className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-terracotta-500/10 border border-terracotta-500/30 text-sm text-ink-900"
         >
           <AlertCircle className="w-4 h-4 text-terracotta-500 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Bookings List */}
+      {/* Dense Bookings Table / Compact Mobile List */}
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-ink-500">
-          <Loader2 className="w-6 h-6 animate-spin text-sage-700" />
-          <span>Loading bookings...</span>
-        </div>
+        <BookingsSkeleton count={4} />
       ) : filteredBookings.length === 0 ? (
-        <div className="bg-white rounded-3xl p-10 border border-ink-900/10 text-center space-y-2">
-          <CalendarDays className="w-7 h-7 text-sage-700 mx-auto" />
+        <div className="bg-white rounded-2xl p-10 border border-ink-900/10 text-center space-y-2">
+          <CalendarDays className="w-6 h-6 text-sage-700 mx-auto" />
           <h3 className="font-serif text-xl text-ink-900">No bookings match your filters</h3>
-          <p className="text-sm text-ink-500">
+          <p className="text-xs sm:text-sm text-ink-500">
             New appointments will appear here as soon as clients book.
           </p>
         </div>
       ) : (
-        <div className="space-y-3.5">
-          {filteredBookings.map((booking) => {
-            const isExpanded = expandedId === booking._id;
-            const startTime = normalizeHHMM(booking.slotTime?.startTime);
-            const endTime = normalizeHHMM(booking.slotTime?.endTime);
-            const isOnline = booking.sessionMode === 'online';
-            const badgeStyle = STATUS_BADGES[booking.bookingStatus] || STATUS_BADGES.confirmed;
-            const feedback = feedbackById[booking._id];
+        <div className="bg-white rounded-2xl border border-ink-900/10 overflow-hidden">
+          {/* Desktop Compact Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-alabaster/70 border-b border-ink-900/10 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                  <th className="py-2.5 px-4">Client</th>
+                  <th className="py-2.5 px-3">Service</th>
+                  <th className="py-2.5 px-3">Date &amp; Time (IST)</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3 text-right">Fee</th>
+                  <th className="py-2.5 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-900/8 text-sm">
+                {paginatedBookings.map((booking) => {
+                  const startTime = normalizeHHMM(booking.slotTime?.startTime);
+                  const endTime = normalizeHHMM(booking.slotTime?.endTime);
+                  const isOnline = booking.sessionMode === 'online';
+                  const badgeStyle =
+                    STATUS_BADGES[booking.bookingStatus] || STATUS_BADGES.confirmed;
+                  const hasValidMeet =
+                    isOnline && /^https?:\/\//i.test((booking.googleMeetLink || '').trim());
 
-            return (
-              <article
-                key={booking._id}
-                className="bg-white rounded-2xl border border-ink-900/10 shadow-xs overflow-hidden"
-              >
+                  return (
+                    <tr
+                      key={booking._id}
+                      onClick={() => setSelectedId(booking._id)}
+                      className="hover:bg-alabaster/60 transition-colors cursor-pointer group"
+                    >
+                      <td className="py-2.5 px-4 max-w-[200px]">
+                        <div className="font-medium text-ink-900 truncate group-hover:text-sage-800 transition-colors">
+                          {booking.client?.fullName || booking.client?.email || 'Client'}
+                        </div>
+                        {booking.client?.email && booking.client?.fullName && (
+                          <div className="text-[11px] text-ink-500 truncate">
+                            {booking.client.email}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-3 max-w-[190px]">
+                        <div className="text-xs font-medium text-ink-800 truncate">
+                          {booking.category?.title || 'Therapy Session'}
+                        </div>
+                        <div className="inline-flex items-center gap-1 text-[11px] text-ink-500 mt-0.5">
+                          {isOnline ? (
+                            <>
+                              <Video className="w-3 h-3 text-sage-700" /> Online
+                            </>
+                          ) : (
+                            <>
+                              <MapPin className="w-3 h-3 text-sage-700" /> In-Clinic
+                            </>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="text-xs font-medium text-ink-900 tabular-nums">
+                          {formatCompactDate(booking.bookingDate)}
+                        </div>
+                        <div className="text-[11px] text-ink-500 tabular-nums">
+                          {startTime} – {endTime}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-block text-[10px] font-semibold px-2.5 py-0.5 rounded-full border capitalize ${badgeStyle}`}
+                        >
+                          {booking.bookingStatus?.replace('_', ' ')}
+                        </span>
+                      </td>
+
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <div className="text-xs font-semibold text-ink-900 tabular-nums">
+                          ₹{Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[10px] uppercase tracking-wider text-ink-500">
+                          {booking.payment?.status || 'pending'}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <div
+                          className="inline-flex items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {hasValidMeet && (
+                            <a
+                              href={booking.googleMeetLink.trim()}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Join Google Meet"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-2.5 py-1 rounded-full transition-colors"
+                            >
+                              <Video className="w-3 h-3 text-sage-700" />
+                              <span>Meet</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(booking._id)}
+                            className="text-[11px] font-semibold text-ink-700 hover:text-ink-900 bg-white hover:bg-sand/70 border border-ink-900/15 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                          >
+                            Manage
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Compact Mobile List */}
+          <div className="md:hidden divide-y divide-ink-900/10">
+            {paginatedBookings.map((booking) => {
+              const startTime = normalizeHHMM(booking.slotTime?.startTime);
+              const isOnline = booking.sessionMode === 'online';
+              const badgeStyle =
+                STATUS_BADGES[booking.bookingStatus] || STATUS_BADGES.confirmed;
+
+              return (
                 <button
+                  key={booking._id}
                   type="button"
-                  onClick={() => setExpandedId(isExpanded ? null : booking._id)}
-                  aria-expanded={isExpanded}
-                  className="w-full p-5 text-left hover:bg-alabaster/45 transition-colors cursor-pointer flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  onClick={() => setSelectedId(booking._id)}
+                  className="w-full px-4 py-3 text-left hover:bg-alabaster/50 transition-colors cursor-pointer flex items-center justify-between gap-3"
                 >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-ink-900 truncate">
+                        {booking.client?.fullName || booking.client?.email || 'Client'}
+                      </span>
                       <span
-                        className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border capitalize ${badgeStyle}`}
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize shrink-0 ${badgeStyle}`}
                       >
                         {booking.bookingStatus?.replace('_', ' ')}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-600 bg-alabaster px-2.5 py-0.5 rounded-full border border-ink-900/10">
-                        {isOnline ? (
-                          <>
-                            <Video className="w-3 h-3 text-sage-700" /> Online
-                          </>
-                        ) : (
-                          <>
-                            <MapPin className="w-3 h-3 text-sage-700" /> In-Clinic
-                          </>
-                        )}
-                      </span>
-                      {isOnline && booking.googleMeetLink && (
-                        <span className="text-[10px] font-semibold text-sage-800 bg-sage-50 border border-sage-200 px-2 py-0.5 rounded-full">
-                          Meet Link Set
-                        </span>
-                      )}
                     </div>
+                    <div className="text-[11px] text-ink-500 flex items-center gap-2 truncate tabular-nums">
+                      <span>{formatCompactDate(booking.bookingDate)} · {startTime}</span>
+                      <span>· {isOnline ? 'Online' : 'In-Clinic'}</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xs font-semibold text-ink-900 tabular-nums">
+                      ₹{Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-[10px] text-sage-800 font-medium">Manage →</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-                    <div className="font-serif text-lg sm:text-xl text-ink-900 truncate">
-                      {booking.client?.fullName || booking.client?.email || 'Client'}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-600">
-                      <span>{booking.category?.title || 'Therapy Session'}</span>
-                      <span className="inline-flex items-center gap-1">
-                        <CalendarDays className="w-3.5 h-3.5 text-sage-700" />
-                        {formatReadableDate(booking.bookingDate)}
+          {/* Pagination Footer */}
+          {totalPages > 1 && (
+            <div className="px-4 py-2.5 border-t border-ink-900/10 bg-alabaster/50 flex items-center justify-between gap-3 text-xs text-ink-600">
+              <span className="tabular-nums">
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredBookings.length)} of{' '}
+                {filteredBookings.length}
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-ink-900/10 hover:bg-sand/60 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="px-2 font-medium text-ink-900 tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-ink-900/10 hover:bg-sand/60 disabled:opacity-40 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Slide-Over Booking Detail Drawer */}
+      <AnimatePresence>
+        {selectedBooking && (() => {
+          const isOnline = selectedBooking.sessionMode === 'online';
+          const startTime = normalizeHHMM(selectedBooking.slotTime?.startTime);
+          const endTime = normalizeHHMM(selectedBooking.slotTime?.endTime);
+          const feedback = feedbackById[selectedBooking._id];
+          const draftMeet = (
+            meetDraft[selectedBooking._id] ??
+            selectedBooking.googleMeetLink ??
+            ''
+          ).trim();
+
+          return (
+            <motion.div
+              key="booking-drawer-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => {
+                if (
+                  e.target === e.currentTarget &&
+                  !savingDetailsId &&
+                  !savingNotesId
+                ) {
+                  setSelectedId(null);
+                }
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Manage booking details"
+              className="fixed inset-0 z-50 bg-ink-900/45 backdrop-blur-xs flex justify-end"
+            >
+              <motion.aside
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full max-w-lg h-full bg-alabaster shadow-2xl border-l border-ink-900/10 flex flex-col overflow-hidden"
+              >
+                {/* Sticky Drawer Header */}
+                <div className="px-5 py-4 bg-gold-soft-gradient border-b border-sage-200/70 flex items-start justify-between gap-3 shrink-0">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize ${
+                          STATUS_BADGES[selectedBooking.bookingStatus] ||
+                          STATUS_BADGES.confirmed
+                        }`}
+                      >
+                        {selectedBooking.bookingStatus?.replace('_', ' ')}
                       </span>
+                      <span className="text-[11px] text-ink-600 font-medium">
+                        {isOnline ? 'Online' : 'In-Clinic'}
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-xl text-ink-900 truncate">
+                      {selectedBooking.client?.fullName ||
+                        selectedBooking.client?.email ||
+                        'Client'}
+                    </h3>
+                    <div className="text-xs text-ink-600 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+                      <span>{selectedBooking.category?.title || 'Therapy Session'}</span>
+                      <span>· {formatCompactDate(selectedBooking.bookingDate)}</span>
                       <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-sage-700" />
+                        <Clock className="w-3 h-3 text-sage-700" />
                         {startTime} – {endTime} IST
                       </span>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(null)}
+                    disabled={Boolean(savingDetailsId || savingNotesId)}
+                    aria-label="Close drawer"
+                    className="p-2 rounded-full text-ink-500 hover:text-ink-900 hover:bg-white/70 cursor-pointer shrink-0 disabled:opacity-50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-                  <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
-                    <div className="text-left md:text-right">
-                      <div className="text-sm font-semibold text-ink-900">
-                        ₹{Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')}
-                      </div>
-                      <div className="text-[11px] uppercase tracking-wider text-ink-500">
-                        {booking.payment?.status || 'pending'}
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className={`w-4 h-4 text-ink-500 transition-transform duration-200 ${
-                        isExpanded ? 'rotate-180 text-sage-700' : ''
+                {/* Scrollable Drawer Body */}
+                <div className="p-5 overflow-y-auto space-y-4 flex-1">
+                  {feedback && (
+                    <div
+                      className={`text-xs font-medium px-3.5 py-2.5 rounded-xl border ${
+                        feedback.type === 'success'
+                          ? 'bg-sage-50 text-sage-800 border-sage-200'
+                          : 'bg-terracotta-500/10 text-terracotta-500 border-terracotta-500/30'
                       }`}
-                    />
-                  </div>
-                </button>
-
-                <AnimatePresence initial={false}>
-                  {isExpanded && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                      className="overflow-hidden border-t border-ink-900/10 bg-alabaster/55"
                     >
-                      <div className="p-5 sm:p-6 space-y-5">
-                        {feedback && (
-                          <div
-                            className={`text-xs font-medium px-3.5 py-2 rounded-xl border ${
-                              feedback.type === 'success'
-                                ? 'bg-sage-50 text-sage-800 border-sage-200'
-                                : 'bg-terracotta-500/10 text-terracotta-500 border-terracotta-500/30'
-                            }`}
-                          >
-                            {feedback.message}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                          {/* Client Contact & Intake */}
-                          <div className="space-y-4">
-                            <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2 text-xs">
-                              <div className="font-semibold uppercase tracking-wider text-ink-500">
-                                Client Contact
-                              </div>
-                              <div className="flex items-center gap-2 text-ink-800">
-                                <Mail className="w-3.5 h-3.5 text-sage-700" />
-                                <span>{booking.client?.email || '—'}</span>
-                              </div>
-                              {booking.client?.phone && (
-                                <div className="flex items-center gap-2 text-ink-800">
-                                  <Phone className="w-3.5 h-3.5 text-sage-700" />
-                                  <span>{booking.client.phone}</span>
-                                </div>
-                              )}
-                              <div className="pt-2 border-t border-ink-900/5 text-[11px] text-ink-500 font-mono">
-                                Ref: {booking._id}
-                                {booking.payment?.paymentId ? ` · Pay: ${booking.payment.paymentId}` : ''}
-                              </div>
-                            </div>
-
-                            <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2.5 text-xs">
-                              <div className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-ink-500">
-                                <FileText className="w-3.5 h-3.5 text-sage-700" />
-                                <span>Intake Responses</span>
-                              </div>
-                              {booking.intakeResponses?.length > 0 ? (
-                                booking.intakeResponses.map((item, idx) => (
-                                  <div key={item._id || idx} className="space-y-0.5">
-                                    <div className="font-medium text-ink-900">{item.questionText}</div>
-                                    <div className="text-ink-600 leading-relaxed">{item.answer}</div>
-                                  </div>
-                                ))
-                              ) : (
-                                <p className="text-ink-500">No intake responses provided.</p>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Status, Google Meet Link & Private Clinical Notes */}
-                          <div className="space-y-4">
-                            <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-3">
-                              <div className="text-xs font-semibold uppercase tracking-wider text-ink-500">
-                                Session Management
-                              </div>
-
-                              <div>
-                                <label className="block text-xs font-medium text-ink-700 mb-1">
-                                  Booking Status
-                                </label>
-                                <select
-                                  value={statusDraft[booking._id] ?? booking.bookingStatus}
-                                  onChange={(e) =>
-                                    setStatusDraft((prev) => ({
-                                      ...prev,
-                                      [booking._id]: e.target.value,
-                                    }))
-                                  }
-                                  className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                                >
-                                  <option value="awaiting_payment">Awaiting Payment</option>
-                                  <option value="confirmed">Confirmed</option>
-                                  <option value="completed">Completed</option>
-                                  <option value="cancelled">Cancelled</option>
-                                </select>
-                              </div>
-
-                              {isOnline && (
-                                <div>
-                                  <label className="block text-xs font-medium text-ink-700 mb-1">
-                                    Google Meet Link (visible in Client Portal)
-                                  </label>
-                                  <input
-                                    type="url"
-                                    value={meetDraft[booking._id] ?? ''}
-                                    onChange={(e) =>
-                                      setMeetDraft((prev) => ({
-                                        ...prev,
-                                        [booking._id]: e.target.value,
-                                      }))
-                                    }
-                                    placeholder="https://meet.google.com/xxx-xxxx-xxx"
-                                    className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                                  />
-                                </div>
-                              )}
-
-                              <button
-                                type="button"
-                                disabled={savingDetailsId === booking._id}
-                                onClick={() => handleSaveDetails(booking._id)}
-                                className="inline-flex items-center gap-1.5 bg-sage-700 hover:bg-sage-800 text-white text-xs font-semibold px-4 py-2 rounded-full transition-colors cursor-pointer disabled:opacity-60"
-                              >
-                                {savingDetailsId === booking._id ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Save className="w-3.5 h-3.5" />
-                                )}
-                                <span>Save Status &amp; Link</span>
-                              </button>
-                            </div>
-
-                            <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2.5">
-                              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-500">
-                                <Lock className="w-3.5 h-3.5 text-terracotta-500" />
-                                <span>Private Clinical Notes</span>
-                              </div>
-                              <textarea
-                                rows={3}
-                                value={notesDraft[booking._id] ?? ''}
-                                onChange={(e) =>
-                                  setNotesDraft((prev) => ({
-                                    ...prev,
-                                    [booking._id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="Private therapist notes (never visible to the client)..."
-                                className="w-full p-3 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                              />
-                              <button
-                                type="button"
-                                disabled={savingNotesId === booking._id}
-                                onClick={() => handleSaveNotes(booking._id)}
-                                className="inline-flex items-center gap-1.5 bg-ink-900 hover:bg-ink-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-colors cursor-pointer disabled:opacity-60"
-                              >
-                                {savingNotesId === booking._id ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <Save className="w-3.5 h-3.5" />
-                                )}
-                                <span>Save Notes</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
+                      {feedback.message}
+                    </div>
                   )}
-                </AnimatePresence>
-              </article>
-            );
-          })}
-        </div>
-      )}
+
+                  {/* Session Management */}
+                  <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-3">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                      Session Management
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-ink-700 mb-1">
+                        Booking Status
+                      </label>
+                      <select
+                        value={statusDraft[selectedBooking._id] ?? selectedBooking.bookingStatus}
+                        onChange={(e) =>
+                          setStatusDraft((prev) => ({
+                            ...prev,
+                            [selectedBooking._id]: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                      >
+                        <option value="awaiting_payment">Awaiting Payment</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
+
+                    {isOnline && (
+                      <div className="space-y-2">
+                        <label className="block text-xs font-medium text-ink-700">
+                          Google Meet Link (visible in Client Portal)
+                        </label>
+                        <input
+                          type="url"
+                          value={meetDraft[selectedBooking._id] ?? ''}
+                          onChange={(e) =>
+                            setMeetDraft((prev) => ({
+                              ...prev,
+                              [selectedBooking._id]: e.target.value,
+                            }))
+                          }
+                          placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                          className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                        />
+                        {/^https?:\/\//i.test(draftMeet) && (
+                          <a
+                            href={draftMeet}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3.5 py-2 rounded-full transition-colors"
+                          >
+                            <Video className="w-3.5 h-3.5 text-sage-700" />
+                            <span>Join Google Meet</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={savingDetailsId === selectedBooking._id}
+                      onClick={() => handleSaveDetails(selectedBooking._id)}
+                      className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-xs font-semibold px-4 py-2 rounded-full transition shadow-xs cursor-pointer disabled:opacity-60"
+                    >
+                      {savingDetailsId === selectedBooking._id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>Save Status &amp; Link</span>
+                    </button>
+                  </div>
+
+                  {/* Private Clinical Notes */}
+                  <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2.5">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                      <Lock className="w-3.5 h-3.5 text-terracotta-500" />
+                      <span>Private Clinical Notes</span>
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={notesDraft[selectedBooking._id] ?? ''}
+                      onChange={(e) =>
+                        setNotesDraft((prev) => ({
+                          ...prev,
+                          [selectedBooking._id]: e.target.value,
+                        }))
+                      }
+                      placeholder="Private therapist notes (never visible to the client)..."
+                      className="w-full p-3 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingNotesId === selectedBooking._id}
+                      onClick={() => handleSaveNotes(selectedBooking._id)}
+                      className="inline-flex items-center gap-1.5 bg-ink-900 hover:bg-ink-700 text-white text-xs font-semibold px-4 py-2 rounded-full transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      {savingNotesId === selectedBooking._id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" />
+                      )}
+                      <span>Save Notes</span>
+                    </button>
+                  </div>
+
+                  {/* Client Contact & Payment */}
+                  <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2 text-xs">
+                    <div className="font-semibold uppercase tracking-wider text-ink-500 text-[11px]">
+                      Client Contact &amp; Payment
+                    </div>
+                    <div className="flex items-center gap-2 text-ink-800">
+                      <Mail className="w-3.5 h-3.5 text-sage-700" />
+                      <span>{selectedBooking.client?.email || '—'}</span>
+                    </div>
+                    {selectedBooking.client?.phone && (
+                      <div className="flex items-center gap-2 text-ink-800">
+                        <Phone className="w-3.5 h-3.5 text-sage-700" />
+                        <span>{selectedBooking.client.phone}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between pt-2 border-t border-ink-900/5 text-xs">
+                      <span className="text-ink-500">Fee ({selectedBooking.payment?.status || 'pending'})</span>
+                      <span className="font-semibold text-ink-900 tabular-nums">
+                        ₹{Number(selectedBooking.payment?.amountINR || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-ink-500 font-mono break-all">
+                      Ref: {selectedBooking._id}
+                      {selectedBooking.payment?.paymentId
+                        ? ` · Pay: ${selectedBooking.payment.paymentId}`
+                        : ''}
+                    </div>
+                  </div>
+
+                  {/* Intake Responses */}
+                  <div className="bg-white rounded-2xl p-4 border border-ink-900/10 space-y-2.5 text-xs">
+                    <div className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-ink-500 text-[11px]">
+                      <FileText className="w-3.5 h-3.5 text-sage-700" />
+                      <span>Intake Responses</span>
+                    </div>
+                    {selectedBooking.intakeResponses?.length > 0 ? (
+                      selectedBooking.intakeResponses.map((item, idx) => (
+                        <div key={item._id || idx} className="space-y-0.5">
+                          <div className="font-medium text-ink-900">{item.questionText}</div>
+                          <div className="text-ink-600 leading-relaxed">{item.answer}</div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-ink-500">No intake responses provided.</p>
+                    )}
+                  </div>
+                </div>
+              </motion.aside>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
     </div>
   );
 }

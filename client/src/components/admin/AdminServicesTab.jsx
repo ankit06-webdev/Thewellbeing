@@ -17,6 +17,7 @@ import {
   Layers,
 } from 'lucide-react';
 import api from '../../services/api';
+import { RefreshProgressBar, ServicesSkeleton } from './AdminSkeleton';
 
 function slugify(value) {
   return String(value || '')
@@ -287,37 +288,39 @@ export default function AdminServicesTab() {
 
   return (
     <div className="space-y-6">
-      {/* Top Action Bar */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-ink-900/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <h2 className="font-serif text-xl sm:text-2xl text-ink-900">Service Categories</h2>
-          <p className="text-xs text-ink-500">
+      {/* Clean Inline Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl text-ink-900">Service Categories</h2>
+          <p className="text-xs text-ink-500 mt-0.5">
             {loading
               ? 'Loading services...'
-              : `${activeCount} active · ${inactiveCount} inactive`}
+              : `${activeCount} active · ${inactiveCount} inactive · paid sessions only`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={fetchCategories}
             disabled={refreshing || loading}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 bg-alabaster hover:bg-sand px-4 py-2 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-700 bg-white hover:bg-sand px-3.5 py-2 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-5 py-2 rounded-full transition-colors shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-full transition shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add Service</span>
           </button>
         </div>
       </div>
+
+      <RefreshProgressBar active={refreshing} />
 
       {/* Notices & Errors */}
       <AnimatePresence>
@@ -371,7 +374,7 @@ export default function AdminServicesTab() {
               className="w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl border border-ink-900/10 shadow-2xl flex flex-col overflow-hidden my-auto"
             >
               {/* Sticky Modal Header */}
-              <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-ink-900/10 bg-alabaster/60 shrink-0">
+              <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-sage-200/70 bg-gold-soft-gradient shrink-0">
                 <h3 className="font-serif text-xl sm:text-2xl text-ink-900">
                   {editingId ? 'Edit Service Category' : 'Add New Service Category'}
                 </h3>
@@ -612,7 +615,7 @@ export default function AdminServicesTab() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-2 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm transition cursor-pointer disabled:opacity-60"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{editingId ? 'Save Changes' : 'Create Service'}</span>
@@ -625,10 +628,7 @@ export default function AdminServicesTab() {
 
       {/* Services List */}
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-ink-500">
-          <Loader2 className="w-6 h-6 animate-spin text-sage-700" />
-          <span>Loading service categories...</span>
-        </div>
+        <ServicesSkeleton count={4} />
       ) : categories.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 border border-ink-900/10 text-center space-y-3">
           <Layers className="w-8 h-8 text-sage-700 mx-auto" />
@@ -657,10 +657,10 @@ export default function AdminServicesTab() {
             return (
               <article
                 key={cat._id}
-                className={`rounded-3xl p-6 border shadow-xs flex flex-col justify-between gap-5 transition-colors ${
+                className={`rounded-2xl p-5 sm:p-6 border flex flex-col justify-between gap-5 transition-all ${
                   isActive
-                    ? 'bg-white border-ink-900/10'
-                    : 'bg-sand/40 border-ink-900/10 opacity-80'
+                    ? 'bg-white border-ink-900/10 hover:border-sage-200 hover:shadow-sm'
+                    : 'bg-sand/30 border-ink-900/10 opacity-80'
                 }`}
               >
                 <div className="space-y-3">

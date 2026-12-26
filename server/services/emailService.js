@@ -84,6 +84,8 @@ const getClinicLocationTextAndHtml = async (booking) => {
 
 const buildSessionDetails = async (booking) => {
     const clientName = booking.client?.fullName || 'Client'
+    const clientEmail = booking.client?.email || ''
+    const clientPhone = booking.client?.phone || ''
     const serviceTitle = booking.category?.title || 'Therapy Session'
     const bookingDate = booking.bookingDate || ''
     const startTime = booking.slotTime?.startTime || ''
@@ -105,9 +107,23 @@ const buildSessionDetails = async (booking) => {
     const location = await getClinicLocationTextAndHtml(booking)
 
     return {
-        raw: { clientName, serviceTitle, bookingDate, startTime, endTime, modeLabel, meetText, locationText: location.text },
+        raw: {
+            clientName,
+            clientEmail,
+            clientPhone,
+            serviceTitle,
+            bookingDate,
+            startTime,
+            endTime,
+            modeLabel,
+            meetText,
+            locationText: location.text,
+            bookingRef: booking._id ? String(booking._id) : '',
+        },
         safe: {
             clientName: escapeHtml(clientName),
+            clientEmail: escapeHtml(clientEmail),
+            clientPhone: escapeHtml(clientPhone),
             serviceTitle: escapeHtml(serviceTitle),
             bookingDate: escapeHtml(bookingDate),
             startTime: escapeHtml(startTime),
@@ -115,8 +131,18 @@ const buildSessionDetails = async (booking) => {
             modeLabel: escapeHtml(modeLabel),
             meetHtml,
             locationHtml: location.html,
+            bookingRef: escapeHtml(booking._id ? String(booking._id) : ''),
         },
     }
+}
+
+const getAdminConsoleUrl = () => {
+    const firstClientUrl = (process.env.CLIENT_URL || '')
+        .split(',')
+        .map((u) => u.trim().replace(/\/+$/, ''))
+        .filter(Boolean)[0]
+    if (!firstClientUrl || !/^https?:\/\//i.test(firstClientUrl)) return ''
+    return `${firstClientUrl}/admin`
 }
 
 const sendBookingConfirmationEmail = async (booking) => {
@@ -205,4 +231,120 @@ const sendSessionReminderEmail = async (booking, reminderType) => {
     }
 }
 
-export { sendBookingConfirmationEmail, sendSessionReminderEmail }
+const sendAdminNewBookingEmail = async (booking) => {
+    try {
+        const adminEmail = (process.env.ADMIN_EMAIL || '').trim()
+        if (!adminEmail) {
+            console.warn('[EmailService] Skipping admin booking alert: ADMIN_EMAIL missing in .env')
+            return false
+        }
+
+        const { raw, safe } = await buildSessionDetails(booking)
+        const formattedAmount = Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')
+        const safeAmount = escapeHtml(formattedAmount)
+        const adminUrl = getAdminConsoleUrl()
+        const safeAdminUrl = sanitizeHttpUrl(adminUrl)
+
+        const subject = `New Booking: ${raw.clientName} — ${raw.bookingDate} at ${raw.startTime} IST`
+        const phoneText = raw.clientPhone ? `\nPhone: ${raw.clientPhone}` : ''
+        const phoneHtml = safe.clientPhone
+            ? `<p style="margin: 6px 0;"><b>Client Phone:</b> ${safe.clientPhone}</p>`
+            : ''
+        const adminLinkText = adminUrl ? `\nOpen Admin Console: ${adminUrl}` : ''
+        const adminLinkHtml = safeAdminUrl
+            ? `<p style="margin: 10px 0 0;"><a href="${safeAdminUrl}" style="display: inline-block; background: #1F1B14; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px;">Open Admin Console →</a></p>`
+            : ''
+
+        await transporter.sendMail({
+            from: process.env.EMAIL_USER,
+            to: adminEmail,
+            subject,
+            text: `New confirmed session booked.\n\nClient: ${raw.clientName}\nEmail: ${raw.clientEmail}${phoneText}\nService: ${raw.serviceTitle}\nDate: ${raw.bookingDate}\nTime: ${raw.startTime} – ${raw.endTime} IST\nMode: ${raw.modeLabel}\nAmount Paid: ₹${formattedAmount}\nRef: ${raw.bookingRef}${raw.meetText}${raw.locationText}${adminLinkText}\n\nNote: View intake responses securely inside the Admin Console.`,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFEFA; border: 1px solid #E8D095; border-radius: 14px; color: #1F1B14;">
+                    <h2 style="color: #9C7520; margin-top: 0;">New Booking Confirmed</h2>
+                    <p style="color: #4A4235;">A client has just confirmed a consultation:</p>
+                    <div style="background: #FDF9EE; border: 1px solid #E8D095; padding: 16px; border-radius: 10px; margin: 16px 0;">
+                        <p style="margin: 6px 0;"><b>Client:</b> ${safe.clientName}</p>
+                        <p style="margin: 6px 0;"><b>Client Email:</b> ${safe.clientEmail || '—'}</p>
+                        ${phoneHtml}
+                        <p style="margin: 6px 0;"><b>Service:</b> ${safe.serviceTitle}</p>
+                        <p style="margin: 6px 0;"><b>Date:</b> ${safe.bookingDate}</p>
+                        <p style="margin: 6px 0;"><b>Time:</b> ${safe.startTime} – ${safe.endTime} IST</p>
+                        <p style="margin: 6px 0;"><b>Mode:</b> ${safe.modeLabel}</p>
+                        <p style="margin: 6px 0;"><b>Amount Paid:</b> ₹${safeAmount}</p>
+                        <p style="margin: 6px 0; font-size: 12px; color: #786E5D;"><b>Ref ID:</b> ${safe.bookingRef}</p>
+                        ${safe.meetHtml}
+                        ${safe.locationHtml}
+                        ${adminLinkHtml}
+                    </div>
+                    <p style="font-size: 12px; color: #786E5D;">For client privacy, intake responses are only accessible inside the authenticated Admin Console.</p>
+                </div>
+            `
+        })
+        return true
+    } catch (error) {
+        console.error('[EmailService] Failed to send admin new booking email:', error)
+        return false
+    }
+}
+
+const sendAdminSessionReminderEmail = async (booking, reminderType) => {
+    try {
+        const adminEmail = (process.env.ADMIN_EMAIL || '').trim()
+        if (!adminEmail) {
+            return false
+        }
+
+        const { raw, safe } = await buildSessionDetails(booking)
+        const whenLabel = reminderType === '24h' ? 'Tomorrow' : 'in 1 Hour'
+        const adminUrl = getAdminConsoleUrl()
+        const safeAdminUrl = sanitizeHttpUrl(adminUrl)
+
+        const subject = `Session Reminder (${whenLabel}): ${raw.clientName} — ${raw.startTime} IST`
+        const phoneText = raw.clientPhone ? `\nPhone: ${raw.clientPhone}` : ''
+        const phoneHtml = safe.clientPhone
+            ? `<p style="margin: 6px 0;"><b>Client Phone:</b> ${safe.clientPhone}</p>`
+            : ''
+        const adminLinkText = adminUrl ? `\nOpen Admin Console: ${adminUrl}` : ''
+        const adminLinkHtml = safeAdminUrl
+            ? `<p style="margin: 10px 0 0;"><a href="${safeAdminUrl}" style="display: inline-block; background: #1F1B14; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px;">Open Admin Console →</a></p>`
+            : ''
+
+        await transporter.sendMail({
+            from: process.env.EMAIL_USER,
+            to: adminEmail,
+            subject,
+            text: `Upcoming session reminder (${whenLabel}).\n\nClient: ${raw.clientName}\nEmail: ${raw.clientEmail}${phoneText}\nService: ${raw.serviceTitle}\nDate: ${raw.bookingDate}\nTime: ${raw.startTime} – ${raw.endTime} IST\nMode: ${raw.modeLabel}${raw.meetText}${raw.locationText}${adminLinkText}`,
+            html: `
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFEFA; border: 1px solid #E8D095; border-radius: 14px; color: #1F1B14;">
+                    <h2 style="color: #9C7520; margin-top: 0;">Upcoming Session (${escapeHtml(whenLabel)})</h2>
+                    <p style="color: #4A4235;">Reminder for your scheduled consultation with <b>${safe.clientName}</b>:</p>
+                    <div style="background: #FDF9EE; border: 1px solid #E8D095; padding: 16px; border-radius: 10px; margin: 16px 0;">
+                        <p style="margin: 6px 0;"><b>Client:</b> ${safe.clientName}</p>
+                        <p style="margin: 6px 0;"><b>Client Email:</b> ${safe.clientEmail || '—'}</p>
+                        ${phoneHtml}
+                        <p style="margin: 6px 0;"><b>Service:</b> ${safe.serviceTitle}</p>
+                        <p style="margin: 6px 0;"><b>Date:</b> ${safe.bookingDate}</p>
+                        <p style="margin: 6px 0;"><b>Time:</b> ${safe.startTime} – ${safe.endTime} IST</p>
+                        <p style="margin: 6px 0;"><b>Mode:</b> ${safe.modeLabel}</p>
+                        ${safe.meetHtml}
+                        ${safe.locationHtml}
+                        ${adminLinkHtml}
+                    </div>
+                </div>
+            `
+        })
+        return true
+    } catch (error) {
+        console.error('[EmailService] Failed to send admin reminder email:', error)
+        return false
+    }
+}
+
+export {
+    sendBookingConfirmationEmail,
+    sendSessionReminderEmail,
+    sendAdminNewBookingEmail,
+    sendAdminSessionReminderEmail,
+}

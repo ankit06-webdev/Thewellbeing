@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { ClinicSettings } from '../models/ClinicSettings.js';
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -37,18 +38,22 @@ function normalizeHHMM(value) {
 }
 
 /**
- * Creates a Google Calendar event with an auto-generated Google Meet link.
+ * Creates a Google Calendar event on the clinic calendar.
+ * - Online sessions include an auto-generated Google Meet link.
+ * - In-clinic sessions attach the clinic location without a Meet link.
  * Returns { googleMeetLink, googleCalendarEventId } or nulls on graceful skip/failure
  * so payment confirmation is never blocked.
  */
 export async function createGoogleMeetEvent(booking) {
-  if (!booking || booking.sessionMode !== 'online') {
+  if (!booking) {
     return { googleMeetLink: null, googleCalendarEventId: null };
   }
 
+  const isOnline = booking.sessionMode === 'online';
+
   if (!isCalendarConfigured()) {
     console.warn(
-      '[GoogleCalendar] Skipping auto Meet link: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or GOOGLE_REFRESH_TOKEN missing in .env'
+      '[GoogleCalendar] Skipping calendar event: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or GOOGLE_REFRESH_TOKEN missing in .env'
     );
     return { googleMeetLink: null, googleCalendarEventId: null };
   }
@@ -57,7 +62,7 @@ export async function createGoogleMeetEvent(booking) {
   const endTime = normalizeHHMM(booking.slotTime?.endTime);
 
   if (!booking.bookingDate || !startTime || !endTime) {
-    console.warn('[GoogleCalendar] Skipping auto Meet link: invalid booking date or HH:MM slot');
+    console.warn('[GoogleCalendar] Skipping calendar event: invalid booking date or HH:MM slot');
     return { googleMeetLink: null, googleCalendarEventId: null };
   }
 
@@ -75,13 +80,36 @@ export async function createGoogleMeetEvent(booking) {
       attendees.push({ email: booking.client.email, displayName: clientName });
     }
 
+    let clinicLocation = '';
+    if (!isOnline) {
+      try {
+        const settings = await ClinicSettings.findOne().select('clinicName clinicAddress').lean();
+        const addr = settings?.clinicAddress;
+        clinicLocation = [settings?.clinicName, addr?.fullAddress, addr?.city]
+          .filter(Boolean)
+          .join(', ');
+      } catch (locErr) {
+        console.warn('[GoogleCalendar] Could not fetch clinic address for event:', locErr?.message);
+      }
+    }
+
     const eventResource = {
-      summary: `${serviceTitle} — ${clientName} | The Wellbeing`,
+      summary: isOnline
+        ? `${serviceTitle} — ${clientName} | The Wellbeing`
+        : `${serviceTitle} (In-Clinic) — ${clientName} | The Wellbeing`,
       description: [
-        'Confidential 1-on-1 online therapy session booked via The Wellbeing Clinic.',
+        isOnline
+          ? 'Confidential 1-on-1 online therapy session booked via The Wellbeing Clinic.'
+          : 'Confidential 1-on-1 in-clinic therapy session booked via The Wellbeing Clinic.',
         `Booking Reference: ${booking._id}`,
-        'Please join quietly a few minutes before your scheduled time.',
-      ].join('\n'),
+        booking.client?.phone ? `Client Phone: ${booking.client.phone}` : '',
+        isOnline
+          ? 'Please join quietly a few minutes before your scheduled time.'
+          : 'Please arrive a few minutes before your scheduled time.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      ...(clinicLocation ? { location: clinicLocation } : {}),
       start: {
         dateTime: startDateTime,
         timeZone: 'Asia/Kolkata',
@@ -91,12 +119,16 @@ export async function createGoogleMeetEvent(booking) {
         timeZone: 'Asia/Kolkata',
       },
       attendees,
-      conferenceData: {
-        createRequest: {
-          requestId: `twb-${booking._id}`,
-          conferenceSolutionKey: { type: 'hangoutsMeet' },
-        },
-      },
+      ...(isOnline
+        ? {
+            conferenceData: {
+              createRequest: {
+                requestId: `twb-${booking._id}`,
+                conferenceSolutionKey: { type: 'hangoutsMeet' },
+              },
+            },
+          }
+        : {}),
       reminders: {
         useDefault: false,
         overrides: [
@@ -108,7 +140,7 @@ export async function createGoogleMeetEvent(booking) {
 
     const response = await calendar.events.insert({
       calendarId,
-      conferenceDataVersion: 1,
+      ...(isOnline ? { conferenceDataVersion: 1 } : {}),
       sendUpdates: attendees.length > 0 ? 'all' : 'none',
       requestBody: eventResource,
     });
@@ -117,10 +149,10 @@ export async function createGoogleMeetEvent(booking) {
     const videoEntry = eventData.conferenceData?.entryPoints?.find(
       (ep) => ep.entryPointType === 'video'
     );
-    const googleMeetLink = eventData.hangoutLink || videoEntry?.uri || null;
+    const googleMeetLink = isOnline ? eventData.hangoutLink || videoEntry?.uri || null : null;
     const googleCalendarEventId = eventData.id || null;
 
-    if (!googleMeetLink) {
+    if (isOnline && !googleMeetLink) {
       console.warn(
         '[GoogleCalendar] Event created without a Meet link (check calendar conferencing permissions):',
         googleCalendarEventId
@@ -129,7 +161,7 @@ export async function createGoogleMeetEvent(booking) {
 
     return { googleMeetLink, googleCalendarEventId };
   } catch (error) {
-    console.error('[GoogleCalendar] Failed to create Meet event:', error?.message || error);
+    console.error('[GoogleCalendar] Failed to create calendar event:', error?.message || error);
     return { googleMeetLink: null, googleCalendarEventId: null };
   }
 }

@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import api from '../../services/api';
+import { ClinicSettingsSkeleton, RefreshProgressBar } from './AdminSkeleton';
 
 const DAY_LABELS = [
   'Sunday',
@@ -25,6 +26,8 @@ const DAY_LABELS = [
   'Friday',
   'Saturday',
 ];
+
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -121,6 +124,9 @@ function suggestNextSlot(existingSlots) {
 }
 
 export default function AdminClinicSettingsTab() {
+  const [section, setSection] = useState('schedule'); // 'schedule' | 'address' | 'blocked'
+  const [activeDay, setActiveDay] = useState(1); // Monday default
+
   const [clinicName, setClinicName] = useState('The Wellbeing');
   const [clinicAddress, setClinicAddress] = useState({
     fullAddress: '',
@@ -279,7 +285,7 @@ export default function AdminClinicSettingsTab() {
           : d
       )
     );
-    showNotice(`Copied ${DAY_LABELS[sourceDayOfWeek]}'s slots to all working days.`);
+    showNotice(`Copied ${DAY_LABELS[sourceDayOfWeek]}'s slots to all open days.`);
   };
 
   const handleAddBlockedDate = () => {
@@ -316,16 +322,17 @@ export default function AdminClinicSettingsTab() {
     const cleanMapsUrl = clinicAddress.googleMapsUrl.trim();
 
     if (!cleanName || !cleanFullAddress || !cleanCity) {
+      setSection('address');
       setError('Clinic name, full address, and city are required.');
       return;
     }
 
     if (cleanMapsUrl && !/^https?:\/\//i.test(cleanMapsUrl)) {
+      setSection('address');
       setError('Google Maps URL must start with https:// or http://');
       return;
     }
 
-    // Validate strict 2-digit HH:MM format across all working days
     const normalizedSchedule = [];
     for (const day of weeklySchedule) {
       const seenStarts = new Set();
@@ -336,18 +343,24 @@ export default function AdminClinicSettingsTab() {
         const endTime = normalizeHHMM(s.endTime);
 
         if (!HH_MM_REGEX.test(startTime) || !HH_MM_REGEX.test(endTime)) {
+          setSection('schedule');
+          setActiveDay(day.dayOfWeek);
           setError(
             `${DAY_LABELS[day.dayOfWeek]} has an invalid time format. Use strict 2-digit HH:MM (e.g., 09:00).`
           );
           return;
         }
         if (toMinutes(endTime) <= toMinutes(startTime)) {
+          setSection('schedule');
+          setActiveDay(day.dayOfWeek);
           setError(
             `${DAY_LABELS[day.dayOfWeek]}: End time (${endTime}) must be after start time (${startTime}).`
           );
           return;
         }
         if (seenStarts.has(startTime)) {
+          setSection('schedule');
+          setActiveDay(day.dayOfWeek);
           setError(
             `${DAY_LABELS[day.dayOfWeek]} has duplicate slot start time ${startTime}.`
           );
@@ -395,49 +408,77 @@ export default function AdminClinicSettingsTab() {
   };
 
   if (loading) {
-    return (
-      <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-ink-500">
-        <Loader2 className="w-6 h-6 animate-spin text-sage-700" />
-        <span>Loading clinic settings...</span>
-      </div>
-    );
+    return <ClinicSettingsSkeleton />;
   }
 
+  const openDaysCount = weeklySchedule.filter((d) => d.isWorkingDay).length;
+  const totalSlotsCount = weeklySchedule.reduce(
+    (sum, d) => sum + (d.isWorkingDay ? d.slots.length : 0),
+    0
+  );
+  const currentDay = weeklySchedule.find((d) => d.dayOfWeek === activeDay) || weeklySchedule[1];
+
   return (
-    <form onSubmit={handleSave} className="space-y-6">
-      {/* Top Header Bar */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-ink-900/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <h2 className="font-serif text-xl sm:text-2xl text-ink-900">
-            Clinic Settings &amp; Schedule
-          </h2>
-          <p className="text-xs text-ink-500">
+    <form onSubmit={handleSave} noValidate className="space-y-4">
+      {/* Compact Header & Primary Action */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl text-ink-900">Clinic Settings</h2>
+          <p className="text-xs text-ink-500 mt-0.5">
             {isUninitialized
-              ? 'Not initialized yet — complete the form below and save to activate live slots.'
-              : 'All slot times are stored in strict 2-digit HH:MM format (IST).'}
+              ? 'Not initialized yet — fill Clinic Address & Weekly Hours, then save.'
+              : `${openDaysCount} open days · ${totalSlotsCount} weekly slots · ${blockedDates.length} blocked dates`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={fetchSettings}
             disabled={refreshing || saving}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 bg-alabaster hover:bg-sand px-4 py-2 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
+            aria-label="Refresh settings"
+            className="p-2 rounded-full text-ink-700 bg-white hover:bg-sand border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-6 py-2 rounded-full shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-full shadow-xs transition cursor-pointer disabled:opacity-60"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>Save Settings</span>
           </button>
         </div>
       </div>
+
+      {/* Compact Section Sub-Tab Bar */}
+      <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-sand/70 border border-ink-900/5">
+        {[
+          { id: 'schedule', label: 'Weekly Hours', Icon: Clock },
+          { id: 'address', label: 'Clinic Address', Icon: MapPin },
+          { id: 'blocked', label: `Blocked Dates (${blockedDates.length})`, Icon: CalendarOff },
+        ].map(({ id, label, Icon }) => {
+          const isActive = section === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSection(id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-white text-ink-900 shadow-xs'
+                  : 'text-ink-600 hover:text-ink-900'
+              }`}
+            >
+              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-sage-700' : 'text-ink-500'}`} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <RefreshProgressBar active={refreshing} />
 
       {/* Notices & Errors */}
       <AnimatePresence>
@@ -446,7 +487,7 @@ export default function AdminClinicSettingsTab() {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="flex items-center gap-2 p-3.5 rounded-2xl bg-sage-50 border border-sage-200 text-sm text-sage-800"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-50 border border-sage-200 text-xs sm:text-sm text-sage-800"
           >
             <CheckCircle2 className="w-4 h-4 text-sage-700 shrink-0" />
             <span>{notice}</span>
@@ -458,7 +499,7 @@ export default function AdminClinicSettingsTab() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             role="alert"
-            className="flex items-center gap-2 p-3.5 rounded-2xl bg-terracotta-500/10 border border-terracotta-500/30 text-sm text-ink-900"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-terracotta-500/10 border border-terracotta-500/30 text-xs sm:text-sm text-ink-900"
           >
             <AlertCircle className="w-4 h-4 text-terracotta-500 shrink-0" />
             <span>{error}</span>
@@ -466,161 +507,87 @@ export default function AdminClinicSettingsTab() {
         )}
       </AnimatePresence>
 
-      {/* Section 1: Clinic Identity & Public Address */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-ink-900/10 shadow-xs space-y-5">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-sage-700">
-          <MapPin className="w-4 h-4" />
-          <span>Public Clinic Information</span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-ink-700 mb-1">
-              Clinic Name <span className="text-terracotta-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={clinicName}
-              onChange={(e) => setClinicName(e.target.value)}
-              placeholder="The Wellbeing"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-ink-700 mb-1">
-              Full Street Address <span className="text-terracotta-500">*</span>
-            </label>
-            <textarea
-              rows={2}
-              required
-              value={clinicAddress.fullAddress}
-              onChange={(e) =>
-                setClinicAddress((prev) => ({ ...prev, fullAddress: e.target.value }))
-              }
-              placeholder="Suite / Floor, Building name, Street, Area"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-ink-700 mb-1">
-              City <span className="text-terracotta-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={clinicAddress.city}
-              onChange={(e) => setClinicAddress((prev) => ({ ...prev, city: e.target.value }))}
-              placeholder="e.g., Bengaluru"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-ink-700 mb-1">
-              Landmark (Optional)
-            </label>
-            <input
-              type="text"
-              value={clinicAddress.landmark}
-              onChange={(e) => setClinicAddress((prev) => ({ ...prev, landmark: e.target.value }))}
-              placeholder="e.g., Near Central Park Gate 2"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-ink-700 mb-1">
-              Google Maps URL (Optional)
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="url"
-                value={clinicAddress.googleMapsUrl}
-                onChange={(e) =>
-                  setClinicAddress((prev) => ({ ...prev, googleMapsUrl: e.target.value }))
-                }
-                placeholder="https://maps.google.com/..."
-                className="flex-1 px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-              />
-              {clinicAddress.googleMapsUrl && /^https?:\/\//i.test(clinicAddress.googleMapsUrl) && (
-                <a
-                  href={clinicAddress.googleMapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-sage-700 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-4 py-2.5 rounded-xl shrink-0"
-                >
-                  <span>Preview</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+      {/* Active Sub-Section Content */}
+      <AnimatePresence mode="wait">
+        {section === 'schedule' && (
+          <motion.div
+            key="schedule"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="bg-white rounded-2xl border border-ink-900/10 overflow-hidden"
+          >
+            {/* 7-Day Selector Strip */}
+            <div className="p-3 bg-alabaster/60 border-b border-ink-900/10 grid grid-cols-7 gap-1.5">
+              {weeklySchedule.map((day) => {
+                const isSelected = day.dayOfWeek === activeDay;
+                return (
+                  <button
+                    key={day.dayOfWeek}
+                    type="button"
+                    onClick={() => setActiveDay(day.dayOfWeek)}
+                    className={`relative rounded-xl py-2.5 px-1 text-center transition cursor-pointer border ${
+                      isSelected
+                        ? 'bg-gold-gradient text-white border-transparent shadow-xs'
+                        : day.isWorkingDay
+                        ? 'bg-white text-ink-900 border-ink-900/10 hover:border-sage-200'
+                        : 'bg-sand/40 text-ink-500 border-transparent hover:bg-sand/70'
+                    }`}
+                  >
+                    <div className="text-xs font-semibold">{DAY_SHORT[day.dayOfWeek]}</div>
+                    <div
+                      className={`text-[10px] mt-0.5 tabular-nums ${
+                        isSelected ? 'text-white/90' : 'text-ink-500'
+                      }`}
+                    >
+                      {day.isWorkingDay ? `${day.slots.length} slot${day.slots.length === 1 ? '' : 's'}` : 'Off'}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Section 2: Weekly Schedule & HH:MM Slots */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-ink-900/10 shadow-xs space-y-5">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-sage-700">
-            <Clock className="w-4 h-4" />
-            <span>Weekly Schedule (IST · HH:MM)</span>
-          </div>
-          <p className="text-xs text-ink-500">
-            Toggle open days and configure strict 2-digit 24-hour slots (e.g., 09:00 – 09:50).
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          {weeklySchedule.map((day) => (
-            <div
-              key={day.dayOfWeek}
-              className={`rounded-2xl p-4 sm:p-5 border transition-colors ${
-                day.isWorkingDay
-                  ? 'bg-alabaster/50 border-ink-900/10'
-                  : 'bg-sand/30 border-ink-900/5 opacity-80'
-              }`}
-            >
+            {/* Selected Day Editor */}
+            <div className="p-5 sm:p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={day.isWorkingDay}
-                    onChange={() => toggleWorkingDay(day.dayOfWeek)}
+                    checked={currentDay.isWorkingDay}
+                    onChange={() => toggleWorkingDay(currentDay.dayOfWeek)}
                     className="w-4 h-4 accent-sage-700 cursor-pointer"
                   />
-                  <span className="font-serif text-lg text-ink-900">
-                    {DAY_LABELS[day.dayOfWeek]}
+                  <span className="font-serif text-xl text-ink-900">
+                    {DAY_LABELS[currentDay.dayOfWeek]}
                   </span>
                   <span
-                    className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                      day.isWorkingDay
+                    className={`text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                      currentDay.isWorkingDay
                         ? 'bg-sage-100 text-sage-800 border-sage-200'
                         : 'bg-sand text-ink-500 border-ink-900/10'
                     }`}
                   >
-                    {day.isWorkingDay ? `${day.slots.length} slots` : 'Closed'}
+                    {currentDay.isWorkingDay ? 'Open' : 'Closed'}
                   </span>
                 </label>
 
-                {day.isWorkingDay && (
+                {currentDay.isWorkingDay && (
                   <div className="flex flex-wrap items-center gap-2">
-                    {day.slots.length > 0 && (
+                    {currentDay.slots.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => copySlotsToWorkingDays(day.dayOfWeek)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-700 hover:text-ink-900 bg-white hover:bg-sand/60 border border-ink-900/10 px-3 py-1.5 rounded-full cursor-pointer"
+                        onClick={() => copySlotsToWorkingDays(currentDay.dayOfWeek)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-700 hover:text-ink-900 bg-alabaster hover:bg-sand/70 border border-ink-900/10 px-3 py-1.5 rounded-full cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
-                        <span>Copy to open days</span>
+                        <span>Copy to all open days</span>
                       </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => addSlot(day.dayOfWeek)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3 py-1.5 rounded-full cursor-pointer"
+                      onClick={() => addSlot(currentDay.dayOfWeek)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3.5 py-1.5 rounded-full cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Slot</span>
@@ -629,136 +596,232 @@ export default function AdminClinicSettingsTab() {
                 )}
               </div>
 
-              {day.isWorkingDay && (
-                <div className="mt-4 space-y-2">
-                  {day.slots.length === 0 ? (
-                    <p className="text-xs text-ink-500 italic">
-                      No slots configured for {DAY_LABELS[day.dayOfWeek]}. Click &ldquo;Add Slot&rdquo; above.
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {day.slots.map((slot, slotIdx) => (
-                        <div
-                          key={slotIdx}
-                          className="flex items-center gap-1.5 bg-white p-2 rounded-xl border border-ink-900/10"
-                        >
-                          <input
-                            type="time"
-                            value={slot.startTime}
-                            onChange={(e) =>
-                              updateSlot(day.dayOfWeek, slotIdx, 'startTime', e.target.value)
-                            }
-                            aria-label={`${DAY_LABELS[day.dayOfWeek]} slot ${slotIdx + 1} start`}
-                            className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-alabaster/40 text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                          />
-                          <span className="text-xs text-ink-400">–</span>
-                          <input
-                            type="time"
-                            value={slot.endTime}
-                            onChange={(e) =>
-                              updateSlot(day.dayOfWeek, slotIdx, 'endTime', e.target.value)
-                            }
-                            aria-label={`${DAY_LABELS[day.dayOfWeek]} slot ${slotIdx + 1} end`}
-                            className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-alabaster/40 text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeSlot(day.dayOfWeek, slotIdx)}
-                            aria-label="Remove slot"
-                            className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+              {!currentDay.isWorkingDay ? (
+                <div className="rounded-xl bg-alabaster/60 border border-ink-900/5 px-4 py-6 text-center text-sm text-ink-500">
+                  Clinic is closed on {DAY_LABELS[currentDay.dayOfWeek]}. Check the box above to open slots.
+                </div>
+              ) : currentDay.slots.length === 0 ? (
+                <div className="rounded-xl bg-alabaster/60 border border-ink-900/5 px-4 py-6 text-center text-sm text-ink-500">
+                  No time slots added yet for {DAY_LABELS[currentDay.dayOfWeek]}. Click{' '}
+                  <span className="font-semibold text-sage-800">Add Slot</span> above.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {currentDay.slots.map((slot, slotIdx) => (
+                    <div
+                      key={slotIdx}
+                      className="flex items-center gap-1.5 bg-alabaster/60 p-2 rounded-xl border border-ink-900/10"
+                    >
+                      <input
+                        type="time"
+                        value={slot.startTime}
+                        onChange={(e) =>
+                          updateSlot(currentDay.dayOfWeek, slotIdx, 'startTime', e.target.value)
+                        }
+                        aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} start`}
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                      />
+                      <span className="text-xs text-ink-400">–</span>
+                      <input
+                        type="time"
+                        value={slot.endTime}
+                        onChange={(e) =>
+                          updateSlot(currentDay.dayOfWeek, slotIdx, 'endTime', e.target.value)
+                        }
+                        aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} end`}
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeSlot(currentDay.dayOfWeek, slotIdx)}
+                        aria-label="Remove slot"
+                        className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                  )}
+                  ))}
                 </div>
               )}
+
+              <p className="text-[11px] text-ink-500 pt-2 border-t border-ink-900/5">
+                Strict 2-digit 24-hour format (IST) — e.g., <code className="font-mono bg-sand/70 px-1 rounded">09:00</code> to{' '}
+                <code className="font-mono bg-sand/70 px-1 rounded">09:50</code>. Remember to click{' '}
+                <span className="font-semibold text-ink-700">Save Settings</span> to publish changes.
+              </p>
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Section 3: Blocked Dates / Holidays */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-ink-900/10 shadow-xs space-y-5">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-terracotta-500">
-            <CalendarOff className="w-4 h-4" />
-            <span>Blocked Dates &amp; Holidays</span>
-          </div>
-          <p className="text-xs text-ink-500">
-            Clients will see the reason below instead of bookable slots on blocked dates.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="date"
-            value={newBlockDate}
-            onChange={(e) => setNewBlockDate(e.target.value)}
-            aria-label="Date to block"
-            className="px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-          />
-          <input
-            type="text"
-            value={newBlockReason}
-            onChange={(e) => setNewBlockReason(e.target.value)}
-            placeholder="Reason (optional, e.g., Public Holiday)"
-            className="flex-1 px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-          />
-          <button
-            type="button"
-            onClick={handleAddBlockedDate}
-            className="inline-flex items-center justify-center gap-1.5 bg-ink-900 hover:bg-ink-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors cursor-pointer shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Block Date</span>
-          </button>
-        </div>
-
-        {blockedDates.length === 0 ? (
-          <p className="text-xs text-ink-500 bg-alabaster rounded-xl px-4 py-3 border border-ink-900/5">
-            No blocked dates configured.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {blockedDates.map((b) => (
-              <div
-                key={b.date}
-                className="flex items-center justify-between gap-2 bg-alabaster/70 px-3.5 py-2.5 rounded-xl border border-ink-900/10"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-mono font-medium text-ink-900">{b.date}</div>
-                  {b.reason && (
-                    <div className="text-xs text-ink-500 truncate">{b.reason}</div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveBlockedDate(b.date)}
-                  aria-label={`Remove blocked date ${b.date}`}
-                  className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
+          </motion.div>
         )}
-      </div>
 
-      {/* Bottom Save Button */}
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-7 py-3 rounded-full shadow-md transition-colors cursor-pointer disabled:opacity-60"
-        >
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>Save Clinic Settings</span>
-        </button>
-      </div>
+        {section === 'address' && (
+          <motion.div
+            key="address"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="bg-white rounded-2xl p-5 sm:p-6 border border-ink-900/10"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Clinic Name <span className="text-terracotta-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={clinicName}
+                  onChange={(e) => setClinicName(e.target.value)}
+                  placeholder="The Wellbeing"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Full Street Address <span className="text-terracotta-500">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={clinicAddress.fullAddress}
+                  onChange={(e) =>
+                    setClinicAddress((prev) => ({ ...prev, fullAddress: e.target.value }))
+                  }
+                  placeholder="Suite / Floor, Building name, Street, Area"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  City <span className="text-terracotta-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={clinicAddress.city}
+                  onChange={(e) =>
+                    setClinicAddress((prev) => ({ ...prev, city: e.target.value }))
+                  }
+                  placeholder="e.g., Bengaluru"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Landmark (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={clinicAddress.landmark}
+                  onChange={(e) =>
+                    setClinicAddress((prev) => ({ ...prev, landmark: e.target.value }))
+                  }
+                  placeholder="e.g., Near Central Park Gate 2"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-ink-700 mb-1">
+                  Google Maps URL (Optional)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={clinicAddress.googleMapsUrl}
+                    onChange={(e) =>
+                      setClinicAddress((prev) => ({
+                        ...prev,
+                        googleMapsUrl: e.target.value,
+                      }))
+                    }
+                    placeholder="https://maps.google.com/..."
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                  />
+                  {clinicAddress.googleMapsUrl &&
+                    /^https?:\/\//i.test(clinicAddress.googleMapsUrl) && (
+                      <a
+                        href={clinicAddress.googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-4 py-2.5 rounded-xl shrink-0"
+                      >
+                        <span>Preview</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {section === 'blocked' && (
+          <motion.div
+            key="blocked"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="bg-white rounded-2xl p-5 sm:p-6 border border-ink-900/10 space-y-5"
+          >
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="date"
+                value={newBlockDate}
+                onChange={(e) => setNewBlockDate(e.target.value)}
+                aria-label="Date to block"
+                className="px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+              />
+              <input
+                type="text"
+                value={newBlockReason}
+                onChange={(e) => setNewBlockReason(e.target.value)}
+                placeholder="Reason (optional, e.g., Public Holiday)"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+              />
+              <button
+                type="button"
+                onClick={handleAddBlockedDate}
+                className="inline-flex items-center justify-center gap-1.5 bg-ink-900 hover:bg-ink-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Block Date</span>
+              </button>
+            </div>
+
+            {blockedDates.length === 0 ? (
+              <div className="rounded-xl bg-alabaster/60 border border-ink-900/5 px-4 py-8 text-center text-sm text-ink-500">
+                No blocked dates configured. Clients will see slots for all open weekdays.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {blockedDates.map((b) => (
+                  <div
+                    key={b.date}
+                    className="flex items-center justify-between gap-2 bg-alabaster/70 px-3.5 py-2.5 rounded-xl border border-ink-900/10"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-mono font-medium text-ink-900">{b.date}</div>
+                      {b.reason && (
+                        <div className="text-xs text-ink-500 truncate">{b.reason}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveBlockedDate(b.date)}
+                      aria-label={`Remove blocked date ${b.date}`}
+                      className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </form>
   );
 }

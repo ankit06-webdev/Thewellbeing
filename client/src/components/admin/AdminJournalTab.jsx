@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import api from '../../services/api';
+import { JournalSkeleton, RefreshProgressBar } from './AdminSkeleton';
 
 const SUGGESTED_TAGS = [
   'Anxiety',
@@ -301,37 +302,39 @@ export default function AdminJournalTab() {
 
   return (
     <div className="space-y-6">
-      {/* Top Action Bar */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-ink-900/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <h2 className="font-serif text-xl sm:text-2xl text-ink-900">Journal CMS</h2>
-          <p className="text-xs text-ink-500">
+      {/* Clean Inline Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl text-ink-900">Journal Articles</h2>
+          <p className="text-xs text-ink-500 mt-0.5">
             {loading
               ? 'Loading articles...'
               : `${counts.published} published · ${counts.drafts} drafts`}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={fetchPosts}
             disabled={refreshing || loading}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 bg-alabaster hover:bg-sand px-4 py-2 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-700 bg-white hover:bg-sand px-3.5 py-2 rounded-full border border-ink-900/10 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-medium px-5 py-2 rounded-full transition shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-xs sm:text-sm font-semibold px-5 py-2 rounded-full transition shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Article</span>
           </button>
         </div>
       </div>
+
+      <RefreshProgressBar active={refreshing} />
 
       {/* Notices & Errors */}
       <AnimatePresence>
@@ -608,9 +611,9 @@ export default function AdminJournalTab() {
         )}
       </AnimatePresence>
 
-      {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Unified Filter & Search Toolbar */}
+      <div className="bg-white rounded-2xl px-4 py-3 border border-ink-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-sand/70 border border-ink-900/5 self-start">
           {[
             { id: 'all', label: `All (${counts.total})` },
             { id: 'published', label: `Published (${counts.published})` },
@@ -620,10 +623,10 @@ export default function AdminJournalTab() {
               key={f.id}
               type="button"
               onClick={() => setStatusFilter(f.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                 statusFilter === f.id
-                  ? 'bg-gold-gradient text-white shadow-xs'
-                  : 'bg-white text-ink-700 border border-ink-900/10 hover:bg-sand/70 hover:border-sage-200'
+                  ? 'bg-white text-ink-900 shadow-xs'
+                  : 'text-ink-600 hover:text-ink-900'
               }`}
             >
               {f.label}
@@ -638,17 +641,14 @@ export default function AdminJournalTab() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search articles..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-full border border-ink-900/15 bg-white text-xs sm:text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-xs sm:text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
           />
         </div>
       </div>
 
       {/* Articles List */}
       {loading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-3 text-sm text-ink-500">
-          <Loader2 className="w-6 h-6 animate-spin text-sage-700" />
-          <span>Loading journal articles...</span>
-        </div>
+        <JournalSkeleton count={3} />
       ) : filteredPosts.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 border border-ink-900/10 text-center space-y-3">
           <BookOpen className="w-8 h-8 text-sage-700 mx-auto" />

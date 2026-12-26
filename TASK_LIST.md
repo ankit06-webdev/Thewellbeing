@@ -67,11 +67,11 @@
 - [x] **`BlogDetail.jsx`** (`/blog/:slug` — wired in `App.jsx`)
 
 ### P2 — Backend Hardening & UX Polish
-- [ ] **Admin Booking Notifications & Direct Meet Link (Newly Added):**
-  - [ ] Send new booking confirmation + 24h/1h reminder emails to `process.env.ADMIN_EMAIL` in `server/services/emailService.js` (so admin knows who is booked and when—especially for `offline` sessions)
-  - [ ] Optional: Create Google Calendar events for `offline` (in-clinic) bookings too (without `conferenceData`/Meet link) so the full clinic schedule lives in Google Calendar
-  - [ ] Add a clickable **`Join Google Meet →`** button inside `client/src/components/admin/AdminBookingsTab.jsx` (currently only has an editable URL input; `ClientPortal.jsx` already has a clickable button)
-  - [ ] Optional: Add a **`Today` / `Upcoming`** quick schedule filter in `AdminBookingsTab.jsx`
+- [x] **Admin Booking Notifications & Direct Meet Link:**
+  - [x] Sends new booking confirmation + 24h/1h reminder emails to `process.env.ADMIN_EMAIL` in `server/services/emailService.js` (with client contact details, Meet link / clinic address, Admin Console button, and privacy note keeping intake notes behind auth)
+  - [x] Creates Google Calendar events for `offline` (in-clinic) bookings too (with clinic `location`, without `conferenceData`/Meet link) so the full clinic schedule lives in Google Calendar
+  - [x] Added a clickable **`Join Google Meet`** button inside `client/src/components/admin/AdminBookingsTab.jsx` (`ClientPortal.jsx` already has one)
+  - [x] Added **`All` / `Today` / `Upcoming`** quick IST schedule filter pills (sorted chronologically) in `AdminBookingsTab.jsx`
 - [ ] **Reschedule / Cancel / Refund API *(Deferred until post-deployment)*:** Add dedicated endpoints for admins/clients to reschedule or cancel bookings cleanly (and optionally trigger Razorpay refunds) instead of relying solely on `mailto:`
 - [x] **Lock CORS in `server/server.js`:** Restricted `cors()` to `process.env.CLIENT_URL` (supports comma-separated origins + local Vite `localhost:5173` in non-production) while allowing non-browser webhook requests
 - [x] **Health Check & Error Middleware:** Added `GET /api/v1/health` (MongoDB state + uptime + 200/503), `/api` JSON 404 handler, and centralized Express error middleware in `server/server.js`
@@ -89,8 +89,8 @@
 - [ ] Add `RAZORPAY_WEBHOOK_SECRET` and configure live Razorpay webhook URL pointing to `/api/v1/payment/webhook`   (BAAD MEI)
 - [ ] Initialize real Clinic Settings (address, `HH:MM` weekly slots) & active Service Categories via Admin Dashboard     (BAAD MEI)
 - [x] Add `.env.example` templates for both `client/` and `server/`
-- [ ] Cleanup unused dependencies & assets:
-  - Uninstall unused `three`, `@react-three/fiber`, `@react-three/drei` from `client/package.json`
-  - Remove unused `client/src/assets/story-scene-3.jpg` and heavy `client/src/assets/file.svg` (1.33 MB) if no longer needed
-- [ ] Add deployment config (e.g., `vercel.json` / `_redirects` SPA rewrite for React Router)
+- [x] Cleanup unused dependencies & assets:
+  - [x] Uninstalled unused `three`, `@react-three/fiber`, `@react-three/drei` from `client/package.json`
+  - [x] Removed unused `client/src/assets/story-scene-3.jpg` and heavy `client/src/assets/file.svg` (1.33 MB)
+- [x] Added deployment config (`client/vercel.json` and `client/public/_redirects` SPA rewrites for React Router)
 - [ ] Run end-to-end manual QA across Booking (guest draft, `409 Conflict`, dismissed modal, expired hold), Client Portal, Admin tabs, Email reminders, and Mobile responsiveness
