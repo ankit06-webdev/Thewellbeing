@@ -20,6 +20,14 @@ const isValidSignature = (payload, secret, signature) => {
     return isAuthentic
 }
 
+const withTimeout = (promise, ms, label) =>
+    Promise.race([
+        promise,
+        new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+        ),
+    ]);
+
 const confirmBookingPayment = async (orderId, paymentId) => {
 
     const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email phone').populate('category', 'title')
@@ -30,25 +38,46 @@ const confirmBookingPayment = async (orderId, paymentId) => {
             !(updatedBooking.sessionMode === 'online' && updatedBooking.googleMeetLink);
 
         if (needsCalendarEvent) {
-            const { googleMeetLink, googleCalendarEventId } = await createGoogleMeetEvent(updatedBooking);
-            if (googleMeetLink || googleCalendarEventId) {
-                const meetUpdate = {};
-                if (googleMeetLink) meetUpdate.googleMeetLink = googleMeetLink;
-                if (googleCalendarEventId) meetUpdate.googleCalendarEventId = googleCalendarEventId;
-                await Booking.findByIdAndUpdate(updatedBooking._id, meetUpdate);
+            const calendarPromise = createGoogleMeetEvent(updatedBooking).then(
+                async ({ googleMeetLink, googleCalendarEventId }) => {
+                    if (googleMeetLink || googleCalendarEventId) {
+                        const meetUpdate = {};
+                        if (googleMeetLink) meetUpdate.googleMeetLink = googleMeetLink;
+                        if (googleCalendarEventId) meetUpdate.googleCalendarEventId = googleCalendarEventId;
+                        await Booking.findByIdAndUpdate(updatedBooking._id, meetUpdate);
+                    }
+                    return { googleMeetLink, googleCalendarEventId };
+                }
+            );
+
+            try {
+                const { googleMeetLink, googleCalendarEventId } = await withTimeout(
+                    calendarPromise,
+                    6000,
+                    'Google Calendar event creation'
+                );
                 if (googleMeetLink) updatedBooking.googleMeetLink = googleMeetLink;
                 if (googleCalendarEventId) updatedBooking.googleCalendarEventId = googleCalendarEventId;
+            } catch (calErr) {
+                console.error('[PaymentConfirm] Calendar event still running or timed out:', calErr?.message || calErr);
+                // Prevent unhandled rejection if calendarPromise fails after timeout
+                calendarPromise.catch((err) =>
+                    console.error('[PaymentConfirm] Late calendar error:', err?.message || err)
+                );
             }
         }
 
-        const [clientEmailResult] = await Promise.allSettled([
+        // Send client & admin emails asynchronously so slow/blocked SMTP never times out payment verification
+        Promise.allSettled([
             sendBookingConfirmationEmail(updatedBooking),
             sendAdminNewBookingEmail(updatedBooking),
-        ]);
-
-        if (clientEmailResult.status === 'fulfilled' && clientEmailResult.value) {
-            await Booking.findByIdAndUpdate(updatedBooking._id, { 'remindersSent.confirmation': true })
-        }
+        ]).then(([clientEmailResult]) => {
+            if (clientEmailResult.status === 'fulfilled' && clientEmailResult.value) {
+                Booking.findByIdAndUpdate(updatedBooking._id, {
+                    'remindersSent.confirmation': true,
+                }).catch((err) => console.error('[PaymentConfirm] Failed to mark confirmation sent:', err));
+            }
+        }).catch((err) => console.error('[PaymentConfirm] Async email error:', err));
 
         return { status: 200, success: true, message: 'Booking Confirmed', data: updatedBooking };
     }
