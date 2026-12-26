@@ -169,7 +169,9 @@ export default function BookSession() {
 
         if (catRes.status === 'fulfilled') {
           const raw = catRes.value.data?.data || catRes.value.data || [];
-          const list = Array.isArray(raw) ? raw.filter((c) => c.isActive !== false) : [];
+          const list = Array.isArray(raw)
+            ? raw.filter((c) => c.isActive !== false && Number(c.priceINR) > 0)
+            : [];
           setCategories(list);
 
           const preselected = location.state?.categoryId || savedDraft?.selectedCategoryId;
@@ -416,7 +418,7 @@ export default function BookSession() {
         contact: dbUser?.phone || user?.phoneNumber || '',
       },
       theme: {
-        color: '#1D6A5B',
+        color: '#BF9532', // Previous Sage theme: '#1D6A5B'
       },
       modal: {
         ondismiss: () => {

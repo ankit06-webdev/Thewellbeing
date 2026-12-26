@@ -205,7 +205,7 @@ export default function Home() {
       {/* SCROLL PROGRESS BAR */}
       <motion.div
         style={{ scaleX: smoothProgress }}
-        className="fixed top-0 left-0 right-0 h-1 bg-sage-700 origin-left z-50 pointer-events-none"
+        className="fixed top-0 left-0 right-0 h-1 bg-gold-gradient origin-left z-50 pointer-events-none"
       />
 
       {/* FULL-SCREEN 3D STORY INTRO — PLAYS FIRST ON LOAD */}
@@ -288,7 +288,7 @@ export default function Home() {
                 <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
                   <Link
                     to="/book"
-                    className="group inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white font-medium px-6 py-3.5 rounded-full transition-colors duration-300 shadow-sm hover:shadow-md"
+                    className="group inline-flex items-center gap-2 bg-gold-gradient bg-gold-gradient-hover text-white font-medium px-6 py-3.5 rounded-full transition duration-300 shadow-sm hover:shadow-md"
                   >
                     <span>Book Your Session</span>
                     <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
@@ -398,7 +398,7 @@ export default function Home() {
       {/* SOFT BENEFIT MARQUEE STRIP */}
       <div
         aria-label="Key clinic benefits"
-        className="bg-sage-800 text-sage-100 py-3.5 border-y border-sage-700/60 overflow-hidden select-none"
+        className="bg-gold-gradient text-white py-3.5 border-y border-sage-200/50 overflow-hidden select-none"
       >
         <div className="animate-marquee items-center">
           {[0, 1].map((dupIndex) => (
@@ -657,7 +657,7 @@ export default function Home() {
                 <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }} className="inline-block">
                   <Link
                     to="/book"
-                    className="group inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-6 py-3 rounded-full transition-colors shadow-sm"
+                    className="group inline-flex items-center gap-2 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-medium px-6 py-3 rounded-full transition shadow-sm"
                   >
                     <span>Book Your First Session</span>
                     <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
@@ -889,7 +889,7 @@ export default function Home() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-sage-800/90 via-sage-800/80 to-sage-700/85"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-sage-800/85 via-sage-700/80 to-sage-600/80"
           />
 
           <div className="relative max-w-2xl mx-auto space-y-5">
@@ -932,7 +932,7 @@ export default function Home() {
             transition={{ type: 'spring', stiffness: 260, damping: 20 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Back to top"
-            className="fixed bottom-6 right-6 z-40 w-11 h-11 rounded-full bg-sage-700 hover:bg-sage-800 text-white shadow-lg flex items-center justify-center transition-colors cursor-pointer"
+            className="fixed bottom-6 right-6 z-40 w-11 h-11 rounded-full bg-gold-gradient bg-gold-gradient-hover text-white shadow-lg flex items-center justify-center transition cursor-pointer"
           >
             <ArrowUp className="w-5 h-5" />
           </motion.button>

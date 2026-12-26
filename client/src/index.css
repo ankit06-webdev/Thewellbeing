@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  /* === PREVIOUS THEME: Alabaster & Sage (uncomment below & comment out Gold theme to revert) === */
   --color-alabaster: #F6F1E9;
   --color-sand: #EAE0D0;
   --color-sage-50: #EBF3EE;
@@ -13,9 +14,103 @@
   --color-ink-900: #1D2926;
   --color-ink-700: #3D4C48;
   --color-ink-500: #647570;
+  --color-brand-grad-start: #247B6A;
+  --color-brand-grad-mid: #1D6A5B;
+  --color-brand-grad-end: #155246;
+  --color-brand-grad-shine: #2E8F7B;
+ 
+
+  /* === ACTIVE THEME: Premium White & Light Gold === */
+  /* --color-alabaster: #FFFEFA;
+  --color-sand: #F7F0DF;
+  --color-sage-50: #FDF9EE;
+  --color-sage-100: #F7EBC9;
+  --color-sage-200: #E8D095;
+  --color-sage-600: #D8B454;
+  --color-sage-700: #BF9532;
+  --color-sage-800: #9C7520;
+  --color-terracotta-500: #C05A40;
+  --color-ink-900: #1F1B14;
+  --color-ink-700: #4A4235;
+  --color-ink-500: #786E5D;
+  --color-brand-grad-start: #D9B65A;
+  --color-brand-grad-mid: #C49B38;
+  --color-brand-grad-end: #A98024;
+  --color-brand-grad-shine: #F4E6C3; */
 
   --font-serif: "Fraunces", Georgia, serif;
   --font-sans: "Inter", system-ui, sans-serif;
+}
+
+/* Reusable luminous gold gradients (automatically switch back if @theme is reverted) */
+.bg-gold-gradient {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-brand-grad-start) 0%,
+    var(--color-brand-grad-mid) 52%,
+    var(--color-brand-grad-end) 100%
+  );
+}
+
+/* Option A (ACTIVE): Velvet Satin Gold — smooth metallic sweep with ambient light & depth */
+.bg-gold-footer-gradient {
+  background-image:
+    radial-gradient(55% 120% at 15% 0%, rgba(246, 224, 154, 0.28) 0%, transparent 65%),
+    radial-gradient(50% 100% at 90% 100%, rgba(88, 60, 12, 0.35) 0%, transparent 70%),
+    linear-gradient(135deg, #C9A23E 0%, #A88124 48%, #7C5B16 100%);
+}
+
+/* Option B (uncomment to try): Luxury Obsidian Charcoal + Warm Gold Ambient Glow
+.bg-gold-footer-gradient {
+  background-image:
+    radial-gradient(50% 110% at 18% 0%, rgba(217, 182, 90, 0.24) 0%, transparent 65%),
+    radial-gradient(45% 90% at 88% 100%, rgba(196, 155, 56, 0.18) 0%, transparent 65%),
+    linear-gradient(135deg, #1E1A15 0%, #272017 55%, #181410 100%);
+}
+*/
+
+/* Option C (uncomment to try): Muted Champagne Bronze (less yellow, ultra-editorial)
+.bg-gold-footer-gradient {
+  background-image:
+    radial-gradient(55% 115% at 20% 0%, rgba(235, 214, 168, 0.22) 0%, transparent 65%),
+    linear-gradient(135deg, #A3844A 0%, #836634 52%, #5E4720 100%);
+}
+*/
+
+.bg-gold-hairline {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--color-sage-200) 20%,
+    var(--color-sage-600) 50%,
+    var(--color-sage-200) 80%,
+    transparent 100%
+  );
+}
+
+.bg-gold-gradient-hover:hover {
+  filter: brightness(1.06);
+}
+
+.bg-gold-soft-gradient {
+  background-image: linear-gradient(
+    135deg,
+    #FFFFFF 0%,
+    var(--color-sage-50) 55%,
+    var(--color-sage-100) 100%
+  );
+}
+
+.text-gold-gradient {
+  background-image: linear-gradient(
+    135deg,
+    var(--color-sage-600) 0%,
+    var(--color-sage-700) 55%,
+    var(--color-sage-800) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 html {
@@ -23,8 +118,9 @@ html {
 }
 
 body {
-  background-color: #F6F1E9;
-  color: #1D2926;
+  /* Previous theme fallback: background-color: #F6F1E9; color: #1D2926; */
+  background-color: var(--color-alabaster);
+  color: var(--color-ink-900);
   font-family: var(--font-sans);
 }
 

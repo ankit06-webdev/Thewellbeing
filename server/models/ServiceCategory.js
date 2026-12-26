@@ -24,6 +24,7 @@ const serviceCategorySchema = new mongoose.Schema({
     priceINR: {
         type: Number,
         required: true,
+        min: 1,
     },
 
     allowedModes: {

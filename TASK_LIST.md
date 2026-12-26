@@ -1,6 +1,6 @@
 # The Wellbeing — Project Task List & Roadmap
 
-> Last updated: 2026-12-23
+> Last updated: 2026-12-24
 > Stack: React + Vite + Tailwind CSS + Framer Motion | Node.js + Express + MongoDB | Firebase Auth | Razorpay | Google Calendar API
 
 ---
@@ -14,9 +14,9 @@
   - [x] Public `GET /categories` (active only)
   - [x] Admin `GET /categories/admin/all` (active + inactive)
   - [x] Admin `POST /categories`, `PUT /categories/:id` (whitelisted fields + non-negative price check), `DELETE /categories/:id` (soft deactivate)
-  - [x] Free consultation (`priceINR: 0`) validation support
+  - [x] Paid-only validation enforced (`priceINR > 0`; free/₹0 services disallowed)
 - [x] Bookings API (`bookingRoutes.js`, `bookingController.js`):
-  - [x] `GET /bookings/available-slots`, `POST /bookings/initiate` (10-min slot hold), `GET /bookings/my-bookings`
+  - [x] `GET /bookings/available-slots`, `POST /bookings/initiate` (10-min slot hold + strict `HH:MM` slot validation + paid-only `priceINR > 0` check), `GET /bookings/my-bookings`
   - [x] Admin `GET /bookings/admin/all`, `PATCH /bookings/admin/:id/notes` (`adminPrivateNotes`)
   - [x] Admin `PATCH /bookings/admin/:id/details` (`googleMeetLink` + `bookingStatus` update with URL validation)
   - [x] Strict IST (`Asia/Kolkata` / `+05:30`) date & weekday parsing (`getTodayIST`, `getDayOfWeekIST`, `blockedDates` IST comparison, format check before past-date comparison)
@@ -31,7 +31,7 @@
 - [x] Email & Cron Reminders (`services/emailService.js`, `jobs/reminderJob.js`):
   - [x] Confirmation email, 24-hour reminder, and 1-hour reminder via Nodemailer
   - [x] Automatically embeds the `Join Google Meet` button when `googleMeetLink` is present
-- [x] Clinic Settings API (`clinicSettingRoutes.js`, `clinicSettingsController.js`) & Blog Posts API (`postRoutes.js`, `postController.js`)
+- [x] Clinic Settings API (`clinicSettingRoutes.js`, `clinicSettingsController.js` — hardened with field whitelist, `HH:MM` strict 2-digit validation, `endTime > startTime`, duplicate slot/day checks, URL check & midday-IST `blockedDates` normalization) & Blog Posts API (`postRoutes.js`, `postController.js`)
 
 ### Frontend (`client/`)
 - [x] Design system (`alabaster`, `sand`, `sage`, `ink`, `terracotta`, `Fraunces` + `Inter`) & marquee animation in `src/index.css`
@@ -50,42 +50,47 @@
 - [x] `ClientPortal.jsx` (`/portal`: IST-aware Upcoming / Pending Payment / Past & Receipts tabs, live `Join Google Meet` button, clinic address + Maps link, expandable receipt + intake note + copyable ref ID, 24h reschedule mailto draft)
 - [x] `AdminDashboard.jsx` (`/admin` modular tab shell):
   - [x] Tab 1: `AdminBookingsTab.jsx` (live Revenue/Confirmed/Completed/Format KPIs, filters, status & Google Meet link updates, private clinical notes)
-  - [x] Tab 2: `AdminServicesTab.jsx` (full CRUD, auto-slug, `priceINR: 0` support, allowed modes, dynamic intake questionnaire builder, soft deactivate/reactivate)
+  - [x] Tab 2: `AdminServicesTab.jsx` (full CRUD, auto-slug, paid-only `priceINR > 0` validation, allowed modes, dynamic intake questionnaire builder, soft deactivate/reactivate)
   - [x] Tab 3: `AdminClinicSettingsTab.jsx` (address, Maps URL, weekly `HH:MM` slots with copy-to-open-days & validation, blocked dates)
   - [x] Tab 4: `AdminJournalTab.jsx` (full posts CMS, auto-slug, 250-char excerpt counter, suggested tags, draft/publish toggle, inline delete confirm)
-- [x] Legal & Utility Pages: `PrivacyPolicy.jsx` (`/privacy-policy`), `Terms.jsx` (`/terms` with cancellation/refund policy & Tele-MANAS notice), `NotFound.jsx` (`*` catch-all route in `App.jsx`)
+- [x] `Legal & Utility Pages`: `PrivacyPolicy.jsx` (`/privacy-policy`), `Terms.jsx` (`/terms` with cancellation/refund policy & Tele-MANAS notice), `NotFound.jsx` (`*` catch-all route in `App.jsx`)
+- [x] `Public Journal Pages`: `Blog.jsx` (`/blog` with featured latest post, search, category tag filters, empty/error states) & `BlogDetail.jsx` (`/blog/:slug` with XSS-safe Markdown-lite reader, read time, share/copy link, related articles & CTA)
+- [x] **Premium White & Light Gold** theme active in `client/src/index.css` (previous Alabaster & Sage palette commented cleanly above for instant revert) + reusable gold gradients (`Velvet Satin Gold` footer)
 - [x] Cohesive brand & editorial image assets in `client/src/assets/`
 
 ---
 
 ## Remaining — Priority Order
 
-### P1 — Remaining Public Journal Pages
-- [ ] **`Blog.jsx`** (`/blog` — replace `ComingSoon` in `App.jsx`)
-  - Public published posts grid (`GET /posts`), search bar, and `categoryTag` filters
-- [ ] **`BlogDetail.jsx`** (`/blog/:slug` — replace `ComingSoon` in `App.jsx`)
-  - Clean editorial reading view (`GET /posts/:slug`), cover image, date, back link, and CTA to `/book`
+### P1 — Remaining Public Journal Pages (Completed!)
+- [x] **`Blog.jsx`** (`/blog` — wired in `App.jsx`)
+- [x] **`BlogDetail.jsx`** (`/blog/:slug` — wired in `App.jsx`)
 
 ### P2 — Backend Hardening & UX Polish
-- [ ] **Reschedule / Cancel / Refund API:** Add dedicated endpoints for admins/clients to reschedule or cancel bookings cleanly (and optionally trigger Razorpay refunds) instead of relying solely on `mailto:`
-- [ ] **Lock CORS in `server/server.js`:** Restrict `app.use(cors())` to `process.env.CLIENT_URL` in production
-- [ ] **Health Check & Error Middleware:** Add `GET /api/v1/health` and a centralized Express error handler in `server/server.js`
-- [ ] **Email HTML Safety & Offline Address (`server/services/emailService.js`):** HTML-escape user/category strings in email templates and include clinic address + Google Maps link for `offline` bookings
-- [ ] **`ProtectedRoute.jsx` Return Path:** Pass `state={{ from: location }}` on redirect to `/login` so logged-out users return to their intended protected route
-- [ ] **Dynamic Page Titles:** Set `document.title` per route/page (currently `<Home title="..." />` ignores the prop)
-- [ ] **Route Code-Splitting:** Use `React.lazy` for heavy routes (`AdminDashboard`, `BookSession`, etc.) to remove Vite's `500 kB+` chunk size warning
-- [ ] **Fix minor comment drift:** Update timeout comment in `client/src/services/api.js` (currently says 5s while configured for 15000ms)
+- [ ] **Admin Booking Notifications & Direct Meet Link (Newly Added):**
+  - [ ] Send new booking confirmation + 24h/1h reminder emails to `process.env.ADMIN_EMAIL` in `server/services/emailService.js` (so admin knows who is booked and when—especially for `offline` sessions)
+  - [ ] Optional: Create Google Calendar events for `offline` (in-clinic) bookings too (without `conferenceData`/Meet link) so the full clinic schedule lives in Google Calendar
+  - [ ] Add a clickable **`Join Google Meet →`** button inside `client/src/components/admin/AdminBookingsTab.jsx` (currently only has an editable URL input; `ClientPortal.jsx` already has a clickable button)
+  - [ ] Optional: Add a **`Today` / `Upcoming`** quick schedule filter in `AdminBookingsTab.jsx`
+- [ ] **Reschedule / Cancel / Refund API *(Deferred until post-deployment)*:** Add dedicated endpoints for admins/clients to reschedule or cancel bookings cleanly (and optionally trigger Razorpay refunds) instead of relying solely on `mailto:`
+- [x] **Lock CORS in `server/server.js`:** Restricted `cors()` to `process.env.CLIENT_URL` (supports comma-separated origins + local Vite `localhost:5173` in non-production) while allowing non-browser webhook requests
+- [x] **Health Check & Error Middleware:** Added `GET /api/v1/health` (MongoDB state + uptime + 200/503), `/api` JSON 404 handler, and centralized Express error middleware in `server/server.js`
+- [x] **Email HTML Safety & Offline Address (`server/services/emailService.js`):** HTML-escaped all user/category/address strings, sanitized `http(s)://` links, added `IST` label, matched White & Gold email theme, and auto-included clinic address + Google Maps button for `offline` bookings
+- [x] **`ProtectedRoute.jsx` Return Path:** Passes `state={{ from: location }}` on redirect to `/login` so logged-out users return to their intended protected route
+- [x] **Dynamic Page Titles:** Centralized `RouteTitleManager.jsx` sets `document.title` for every static route & 404 while `BlogDetail.jsx` overrides with exact article titles
+- [x] **Route Code-Splitting:** Converted secondary routes (`Services`, `Login`, `BookSession`, `ClientPortal`, `AdminDashboard`, `Blog`, `BlogDetail`, `PrivacyPolicy`, `Terms`, `NotFound`) to `React.lazy` + `<Suspense>` in `App.jsx`
+- [x] **Fix minor comment drift:** Verified `client/src/services/api.js` already has no stale timeout comment (`timeout: 15000`)
 
 ### P3 — Pre-Launch Content, Config & Cleanup
-- [ ] Replace therapist placeholders in `client/src/pages/Home.jsx` (`[Therapist Full Name]`, `[Clinical Psychologist · RCI Reg.]`, `[English · Hindi]`, bio, real portrait headshot)
-- [ ] Replace `[clinic-email@example.com]` in `client/src/pages/PrivacyPolicy.jsx`
-- [ ] Enable **Email/Password** provider in Firebase Console (Authentication → Sign-in method)
-- [ ] Add Google Calendar OAuth2 credentials to `server/.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID`)
-- [ ] Add `RAZORPAY_WEBHOOK_SECRET` and configure live Razorpay webhook URL pointing to `/api/v1/payment/webhook`
-- [ ] Initialize real Clinic Settings (address, `HH:MM` weekly slots) & active Service Categories via Admin Dashboard
-- [ ] Add `.env.example` templates for both `client/` and `server/`
+- [ ] Replace therapist placeholders in `client/src/pages/Home.jsx` (`[Therapist Full Name]`, `[Clinical Psychologist · RCI Reg.]`, `[English · Hindi]`, bio, real portrait headshot) (BAAD MEI)
+- [ ] Replace `[clinic-email@example.com]` in `client/src/pages/PrivacyPolicy.jsx`   (BAAD MEI)
+- [x] Enable **Email/Password** provider in Firebase Console (Authentication → Sign-in method)
+- [x] Add Google Calendar OAuth2 credentials to `server/.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GOOGLE_CALENDAR_ID`)
+- [ ] Add `RAZORPAY_WEBHOOK_SECRET` and configure live Razorpay webhook URL pointing to `/api/v1/payment/webhook`   (BAAD MEI)
+- [ ] Initialize real Clinic Settings (address, `HH:MM` weekly slots) & active Service Categories via Admin Dashboard     (BAAD MEI)
+- [x] Add `.env.example` templates for both `client/` and `server/`
 - [ ] Cleanup unused dependencies & assets:
   - Uninstall unused `three`, `@react-three/fiber`, `@react-three/drei` from `client/package.json`
   - Remove unused `client/src/assets/story-scene-3.jpg` and heavy `client/src/assets/file.svg` (1.33 MB) if no longer needed
 - [ ] Add deployment config (e.g., `vercel.json` / `_redirects` SPA rewrite for React Router)
-- [ ] Run end-to-end manual QA across Booking (guest draft, `409 Conflict`, dismissed modal, expired hold, free consultation), Client Portal, Admin tabs, Email reminders, and Mobile responsiveness
+- [ ] Run end-to-end manual QA across Booking (guest draft, `409 Conflict`, dismissed modal, expired hold), Client Portal, Admin tabs, Email reminders, and Mobile responsiveness

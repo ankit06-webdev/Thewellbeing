@@ -111,7 +111,7 @@ export default function AdminServicesTab() {
       slug: cat.slug || '',
       description: cat.description || '',
       durationMinutes: Number(cat.durationMinutes) || 50,
-      priceINR: cat.priceINR !== undefined && cat.priceINR !== null ? Number(cat.priceINR) : 0,
+      priceINR: cat.priceINR !== undefined && cat.priceINR !== null && Number(cat.priceINR) > 0 ? Number(cat.priceINR) : 1500,
       allowedModes:
         Array.isArray(cat.allowedModes) && cat.allowedModes.length > 0
           ? [...cat.allowedModes]
@@ -210,8 +210,8 @@ export default function AdminServicesTab() {
       setFormError('Duration must be a positive number of minutes.');
       return;
     }
-    if (Number.isNaN(priceINR) || priceINR < 0) {
-      setFormError('Price must be 0 or a positive number.');
+    if (Number.isNaN(priceINR) || priceINR <= 0) {
+      setFormError('Price must be greater than ₹0.');
       return;
     }
     if (form.allowedModes.length === 0) {
@@ -472,11 +472,11 @@ export default function AdminServicesTab() {
 
                   <div>
                     <label className="block text-xs font-medium text-ink-700 mb-1">
-                      Price in INR (0 for Free) <span className="text-terracotta-500">*</span>
+                      Price in INR <span className="text-terracotta-500">*</span>
                     </label>
                     <input
                       type="number"
-                      min={0}
+                      min={1}
                       step={1}
                       required
                       value={form.priceINR}
@@ -653,7 +653,6 @@ export default function AdminServicesTab() {
             const qCount = Array.isArray(cat.customQuestionnaire)
               ? cat.customQuestionnaire.length
               : 0;
-            const isFree = Number(cat.priceINR) === 0;
 
             return (
               <article
@@ -676,7 +675,7 @@ export default function AdminServicesTab() {
                       {isActive ? 'Active' : 'Inactive'}
                     </span>
                     <span className="font-serif text-xl text-ink-900">
-                      {isFree ? 'Free' : `₹${Number(cat.priceINR).toLocaleString('en-IN')}`}
+                      ₹{Number(cat.priceINR).toLocaleString('en-IN')}
                     </span>
                   </div>
 

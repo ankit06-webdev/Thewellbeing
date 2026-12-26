@@ -5,6 +5,7 @@ import { ServiceCategory } from "../models/ServiceCategory.js"
 import razorpay from "../config/razorpay.js";
 
 const YYYY_MM_DD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const getTodayIST = () =>
     new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -122,7 +123,23 @@ const initiateBooking = async (req, res) => {
             })
         }
 
-        const alreadyBooked = await Booking.findOne({ bookingDate: bookingDate, 'slotTime.startTime': slotTime.startTime, $or: [{ bookingStatus: 'confirmed' }, { bookingStatus: 'awaiting_payment', lockExpiresAt: { $gt: new Date() } }] })
+        if (
+            !slotTime?.startTime ||
+            !slotTime?.endTime ||
+            !HH_MM_REGEX.test(String(slotTime.startTime).trim()) ||
+            !HH_MM_REGEX.test(String(slotTime.endTime).trim())
+        ) {
+            return res.status(400).json({
+                message: "Slot times must be in strict 2-digit HH:MM format (e.g., 09:00)"
+            })
+        }
+
+        const normalizedSlotTime = {
+            startTime: String(slotTime.startTime).trim(),
+            endTime: String(slotTime.endTime).trim(),
+        }
+
+        const alreadyBooked = await Booking.findOne({ bookingDate: bookingDate, 'slotTime.startTime': normalizedSlotTime.startTime, $or: [{ bookingStatus: 'confirmed' }, { bookingStatus: 'awaiting_payment', lockExpiresAt: { $gt: new Date() } }] })
 
         if (alreadyBooked) {
             return res.status(409).json({
@@ -131,9 +148,16 @@ const initiateBooking = async (req, res) => {
             })
         }
 
+        const priceINR = Number(serviceCategory.priceINR)
+        if (Number.isNaN(priceINR) || priceINR <= 0) {
+            return res.status(400).json({
+                message: "Only paid consultation services can be booked"
+            })
+        }
+
         const order = await razorpay.orders.create(
             {
-                amount: serviceCategory.priceINR * 100,
+                amount: Math.round(priceINR * 100),
                 currency: "INR",
                 receipt: "rcpt_" + Date.now()
             }
@@ -144,9 +168,9 @@ const initiateBooking = async (req, res) => {
             category,
             sessionMode,
             bookingDate,
-            slotTime,
+            slotTime: normalizedSlotTime,
             intakeResponses,
-            payment: { orderId: order.id, amountINR: serviceCategory.priceINR },
+            payment: { orderId: order.id, amountINR: priceINR },
             lockExpiresAt: new Date(Date.now() + 10 * 60 * 1000)
         })
 

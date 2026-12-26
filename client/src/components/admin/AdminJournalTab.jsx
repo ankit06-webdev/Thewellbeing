@@ -325,7 +325,7 @@ export default function AdminJournalTab() {
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-5 py-2 rounded-full transition-colors shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-medium px-5 py-2 rounded-full transition shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>New Article</span>
@@ -385,7 +385,7 @@ export default function AdminJournalTab() {
               className="w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl border border-ink-900/10 shadow-2xl flex flex-col overflow-hidden my-auto"
             >
               {/* Sticky Modal Header */}
-              <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-ink-900/10 bg-alabaster/60 shrink-0">
+              <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-sage-200/70 bg-gold-soft-gradient shrink-0">
                 <h3 className="font-serif text-xl sm:text-2xl text-ink-900">
                   {editingId ? 'Edit Article' : 'Write New Article'}
                 </h3>
@@ -472,7 +472,7 @@ export default function AdminJournalTab() {
                           onClick={() => setForm((prev) => ({ ...prev, categoryTag: tag }))}
                           className={`text-[10px] font-medium px-2 py-0.5 rounded-full border cursor-pointer ${
                             form.categoryTag === tag
-                              ? 'bg-sage-700 text-white border-sage-700'
+                              ? 'bg-gold-gradient text-white border-transparent shadow-xs'
                               : 'bg-alabaster text-ink-600 border-ink-900/10 hover:bg-sand'
                           }`}
                         >
@@ -591,7 +591,7 @@ export default function AdminJournalTab() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 bg-sage-700 hover:bg-sage-800 text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-2 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-semibold px-6 py-2.5 rounded-full shadow-sm transition cursor-pointer disabled:opacity-60"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
@@ -620,10 +620,10 @@ export default function AdminJournalTab() {
               key={f.id}
               type="button"
               onClick={() => setStatusFilter(f.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                 statusFilter === f.id
-                  ? 'bg-sage-700 text-white shadow-xs'
-                  : 'bg-white text-ink-700 border border-ink-900/10 hover:bg-sand/70'
+                  ? 'bg-gold-gradient text-white shadow-xs'
+                  : 'bg-white text-ink-700 border border-ink-900/10 hover:bg-sand/70 hover:border-sage-200'
               }`}
             >
               {f.label}
@@ -671,7 +671,7 @@ export default function AdminJournalTab() {
             return (
               <article
                 key={post._id}
-                className="bg-white rounded-2xl p-4 sm:p-5 border border-ink-900/10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-ink-900/10 hover:border-sage-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors"
               >
                 <div className="flex items-start gap-4 min-w-0">
                   {post.coverImageUrl ? (
@@ -681,7 +681,7 @@ export default function AdminJournalTab() {
                       className="w-20 h-16 rounded-xl object-cover shrink-0 border border-ink-900/10 hidden sm:block"
                     />
                   ) : (
-                    <div className="w-20 h-16 rounded-xl bg-sage-50 border border-sage-200/70 text-sage-600 hidden sm:flex items-center justify-center shrink-0">
+                    <div className="w-20 h-16 rounded-xl bg-gold-soft-gradient border border-sage-200/70 text-sage-700 hidden sm:flex items-center justify-center shrink-0">
                       <ImageIcon className="w-5 h-5" />
                     </div>
                   )}
@@ -692,7 +692,7 @@ export default function AdminJournalTab() {
                         className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                           isPublished
                             ? 'bg-sage-100 text-sage-800 border-sage-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-sand text-ink-700 border-ink-900/15'
                         }`}
                       >
                         {isPublished ? 'Published' : 'Draft'}

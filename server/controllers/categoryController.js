@@ -2,7 +2,7 @@ import { ServiceCategory } from "../models/ServiceCategory.js";
 
 const getCategories = async (req, res) => {
     try {
-        const categories = await ServiceCategory.find({ isActive: true }).sort({ createdAt: 1 }).lean().select('-__v')
+        const categories = await ServiceCategory.find({ isActive: true, priceINR: { $gt: 0 } }).sort({ createdAt: 1 }).lean().select('-__v')
         res.status(200).json({
             success: true,
             count: categories.length,
@@ -45,9 +45,9 @@ const createCategories = async (req, res) => {
             })
         }
 
-        if (Number.isNaN(Number(priceINR)) || Number(priceINR) < 0) {
+        if (Number.isNaN(Number(priceINR)) || Number(priceINR) <= 0) {
             return res.status(400).json({
-                message: "Price must be a valid non-negative number"
+                message: "Price must be a valid amount greater than 0"
             })
         }
 
@@ -101,11 +101,11 @@ const updateCategory = async (req, res) => {
 
         if (
             updatePayload.priceINR !== undefined &&
-            (Number.isNaN(Number(updatePayload.priceINR)) || Number(updatePayload.priceINR) < 0)
+            (Number.isNaN(Number(updatePayload.priceINR)) || Number(updatePayload.priceINR) <= 0)
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Price must be a valid non-negative number"
+                message: "Price must be a valid amount greater than 0"
             })
         }
 

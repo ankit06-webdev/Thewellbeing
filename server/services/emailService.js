@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
-import { configDotenv } from 'dotenv';
+import { configDotenv } from 'dotenv'
+import { ClinicSettings } from '../models/ClinicSettings.js'
 
 configDotenv()
 
@@ -11,48 +12,145 @@ const transporter = nodemailer.createTransport({
     },
 });
 
+const escapeHtml = (value) =>
+    String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
 
+const sanitizeHttpUrl = (value) => {
+    if (typeof value !== 'string') return ''
+    const trimmed = value.trim()
+    if (!/^https?:\/\//i.test(trimmed)) return ''
+    return escapeHtml(trimmed)
+}
 
+const getClinicLocationTextAndHtml = async (booking) => {
+    if (booking.sessionMode !== 'offline') {
+        return { text: '', html: '' }
+    }
+
+    try {
+        const settings = await ClinicSettings.findOne()
+            .select('clinicName clinicAddress')
+            .lean()
+
+        const address = settings?.clinicAddress
+        if (!address?.fullAddress) {
+            return {
+                text: '\nLocation: In-Clinic (address details will be shared by the clinic)',
+                html: `<p style="margin: 12px 0 0; font-size: 13px; color: #4A4235;"><b>Location:</b> In-Clinic (address details will be shared by the clinic)</p>`,
+            }
+        }
+
+        const fullLine = [address.fullAddress, address.city].filter(Boolean).join(', ')
+        const safeName = escapeHtml(settings?.clinicName || 'The Wellbeing')
+        const safeFullLine = escapeHtml(fullLine)
+        const safeLandmark = address.landmark ? escapeHtml(address.landmark) : ''
+        const safeMapsUrl = sanitizeHttpUrl(address.googleMapsUrl)
+        const rawMapsUrl =
+            typeof address.googleMapsUrl === 'string' && /^https?:\/\//i.test(address.googleMapsUrl.trim())
+                ? address.googleMapsUrl.trim()
+                : ''
+
+        const text = [
+            `\nClinic Address: ${settings?.clinicName || 'The Wellbeing'} — ${fullLine}`,
+            address.landmark ? `Landmark: ${address.landmark}` : '',
+            rawMapsUrl ? `Google Maps: ${rawMapsUrl}` : '',
+        ]
+            .filter(Boolean)
+            .join('\n')
+
+        const html = `
+            <div style="margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #E8D095;">
+                <p style="margin: 0 0 4px; font-size: 13px; color: #1F1B14;"><b>Clinic Address:</b> ${safeName} — ${safeFullLine}</p>
+                ${safeLandmark ? `<p style="margin: 0 0 8px; font-size: 12px; color: #786E5D;">Landmark: ${safeLandmark}</p>` : ''}
+                ${
+                    safeMapsUrl
+                        ? `<p style="margin: 8px 0 0;"><a href="${safeMapsUrl}" style="display: inline-block; background: #1F1B14; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px;">Open in Google Maps →</a></p>`
+                        : ''
+                }
+            </div>
+        `
+
+        return { text, html }
+    } catch (err) {
+        console.error('[EmailService] Failed to load clinic address:', err)
+        return { text: '', html: '' }
+    }
+}
+
+const buildSessionDetails = async (booking) => {
+    const clientName = booking.client?.fullName || 'Client'
+    const serviceTitle = booking.category?.title || 'Therapy Session'
+    const bookingDate = booking.bookingDate || ''
+    const startTime = booking.slotTime?.startTime || ''
+    const endTime = booking.slotTime?.endTime || ''
+    const isOnline = booking.sessionMode === 'online'
+    const modeLabel = isOnline ? 'Online (Google Meet)' : 'In-Clinic'
+
+    const rawMeetUrl =
+        isOnline && typeof booking.googleMeetLink === 'string' && /^https?:\/\//i.test(booking.googleMeetLink.trim())
+            ? booking.googleMeetLink.trim()
+            : ''
+    const safeMeetUrl = isOnline ? sanitizeHttpUrl(booking.googleMeetLink) : ''
+
+    const meetText = rawMeetUrl ? `\nGoogle Meet Link: ${rawMeetUrl}` : ''
+    const meetHtml = safeMeetUrl
+        ? `<p style="margin: 14px 0 0;"><a href="${safeMeetUrl}" style="display: inline-block; background: #BF9532; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
+        : ''
+
+    const location = await getClinicLocationTextAndHtml(booking)
+
+    return {
+        raw: { clientName, serviceTitle, bookingDate, startTime, endTime, modeLabel, meetText, locationText: location.text },
+        safe: {
+            clientName: escapeHtml(clientName),
+            serviceTitle: escapeHtml(serviceTitle),
+            bookingDate: escapeHtml(bookingDate),
+            startTime: escapeHtml(startTime),
+            endTime: escapeHtml(endTime),
+            modeLabel: escapeHtml(modeLabel),
+            meetHtml,
+            locationHtml: location.html,
+        },
+    }
+}
 
 const sendBookingConfirmationEmail = async (booking) => {
     try {
-        if (!booking.client?.email) {
+        if (!booking?.client?.email) {
             return false
         }
 
-        const meetLinkText = booking.sessionMode === 'online' && booking.googleMeetLink
-            ? `\nGoogle Meet Link: ${booking.googleMeetLink}`
-            : '';
+        const { raw, safe } = await buildSessionDetails(booking)
+        const formattedAmount = Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')
+        const safeAmount = escapeHtml(formattedAmount)
 
-        const meetLinkHtml = booking.sessionMode === 'online' && booking.googleMeetLink
-            ? `<p style="margin: 12px 0 0;"><a href="${booking.googleMeetLink}" style="display: inline-block; background: #1D6A5B; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
-            : '';
-
-        const info = await transporter.sendMail({
-            from: process.env.EMAIL_USER, // sender address
-            to: booking.client.email, // list of recipients
-            subject: "Booking Confirmed - The Wellbeing Clinic", // subject line
-            text: `${booking.client.fullName},
-             ${booking.category.title}, 
-             ${booking.bookingDate}, 
-             ${booking.slotTime.startTime}–${booking.slotTime.endTime},
-              ${booking.sessionMode}${meetLinkText}`, // plain text body
+        await transporter.sendMail({
+            from: process.env.EMAIL_USER,
+            to: booking.client.email,
+            subject: "Booking Confirmed - The Wellbeing Clinic",
+            text: `Hi ${raw.clientName},\n\nYour consultation has been confirmed.\nService: ${raw.serviceTitle}\nDate: ${raw.bookingDate}\nTime: ${raw.startTime} – ${raw.endTime} IST\nMode: ${raw.modeLabel}\nAmount Paid: ₹${formattedAmount}${raw.meetText}${raw.locationText}\n\nWarm regards,\nThe Wellbeing Clinic`,
             html: `
-                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #1e293b;">
-                    <h2 style="color: #0f766e; margin-top: 0;">Booking Confirmed — The Wellbeing Clinic</h2>
-                    <p>Hi <b>${booking.client.fullName}</b>,</p>
-                    <p>Your consultation has been confirmed. Here are your session details:</p>
-                        <div style="background: #f4f7f4; padding: 16px; border-radius: 8px; margin: 16px 0;">
-                            <p style="margin: 6px 0;"><b>Service:</b> ${booking.category.title}</p>
-                            <p style="margin: 6px 0;"><b>Date:</b> ${booking.bookingDate}</p>
-                            <p style="margin: 6px 0;"><b>Time:</b> ${booking.slotTime.startTime} – ${booking.slotTime.endTime}</p>
-                            <p style="margin: 6px 0;"><b>Mode:</b> ${booking.sessionMode}</p>
-                            <p style="margin: 6px 0;"><b>Amount Paid:</b> ₹${booking.payment.amountINR}</p>
-                            ${meetLinkHtml}
-                        </div>
-                    <p style="font-size: 13px; color: #64748b;">Warm regards,<br/>The Wellbeing Clinic</p>
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFEFA; border: 1px solid #E8D095; border-radius: 14px; color: #1F1B14;">
+                    <h2 style="color: #9C7520; margin-top: 0;">Booking Confirmed — The Wellbeing Clinic</h2>
+                    <p>Hi <b>${safe.clientName}</b>,</p>
+                    <p style="color: #4A4235;">Your consultation has been confirmed. Here are your session details:</p>
+                    <div style="background: #FDF9EE; border: 1px solid #E8D095; padding: 16px; border-radius: 10px; margin: 16px 0;">
+                        <p style="margin: 6px 0;"><b>Service:</b> ${safe.serviceTitle}</p>
+                        <p style="margin: 6px 0;"><b>Date:</b> ${safe.bookingDate}</p>
+                        <p style="margin: 6px 0;"><b>Time:</b> ${safe.startTime} – ${safe.endTime} IST</p>
+                        <p style="margin: 6px 0;"><b>Mode:</b> ${safe.modeLabel}</p>
+                        <p style="margin: 6px 0;"><b>Amount Paid:</b> ₹${safeAmount}</p>
+                        ${safe.meetHtml}
+                        ${safe.locationHtml}
+                    </div>
+                    <p style="font-size: 13px; color: #786E5D;">Warm regards,<br/>The Wellbeing Clinic</p>
                 </div>
-                `
+            `
         });
         return true
     } catch (error) {
@@ -63,48 +161,41 @@ const sendBookingConfirmationEmail = async (booking) => {
 
 const sendSessionReminderEmail = async (booking, reminderType) => {
     try {
-        if(!booking.client?.email){
+        if (!booking?.client?.email) {
             return false
         }
 
+        const subject = reminderType === '24h'
+            ? "Reminder: Your session is tomorrow - The Wellbeing Clinic"
+            : "Reminder: Your session starts in 1 hour - The Wellbeing Clinic"
 
-        const subject = reminderType === '24h' ?  "Reminder: Your session is tomorrow - The Wellbeing Clinic" : "Reminder: Your session starts in 1 hour - The Wellbeing Clinic"
-        
-        const reminderMessage = reminderType === '24h' ? "This is a gentle reminder that your session is scheduled for tomorrow." : "Your session starts in about 1 hour. Please be ready 5 minutes early in a quiet space."
+        const reminderMessage = reminderType === '24h'
+            ? "This is a gentle reminder that your session is scheduled for tomorrow."
+            : "Your session starts in about 1 hour. Please be ready 5 minutes early in a quiet space."
 
-
-        const meetLinkText = booking.sessionMode === 'online' && booking.googleMeetLink
-            ? `\nGoogle Meet Link: ${booking.googleMeetLink}`
-            : '';
-
-        const meetLinkHtml = booking.sessionMode === 'online' && booking.googleMeetLink
-            ? `<p style="margin: 12px 0 0;"><a href="${booking.googleMeetLink}" style="display: inline-block; background: #1D6A5B; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
-            : '';
+        const { raw, safe } = await buildSessionDetails(booking)
 
         await transporter.sendMail({
-            from: process.env.EMAIL_USER, // sender address
-            to: booking.client.email, // list of recipients
-            subject: subject, // subject line
-            text: `${booking.client.fullName},
-             ${booking.category.title}, 
-             ${booking.bookingDate}, 
-             ${booking.slotTime.startTime}–${booking.slotTime.endTime},
-              ${booking.sessionMode}${meetLinkText}`, // plain text body
+            from: process.env.EMAIL_USER,
+            to: booking.client.email,
+            subject: subject,
+            text: `Hi ${raw.clientName},\n\n${reminderMessage}\nService: ${raw.serviceTitle}\nDate: ${raw.bookingDate}\nTime: ${raw.startTime} – ${raw.endTime} IST\nMode: ${raw.modeLabel}${raw.meetText}${raw.locationText}\n\nWarm regards,\nThe Wellbeing Clinic`,
             html: `
-                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; color: #1e293b;">
-                    <h2 style="color: #0f766e; margin-top: 0;">Session Reminder — The Wellbeing Clinic</h2>
-                    <p>Hi <b>${booking.client.fullName}</b>,</p>
-                    <p>${reminderMessage}</p>
-                        <div style="background: #f4f7f4; padding: 16px; border-radius: 8px; margin: 16px 0;">
-                            <p style="margin: 6px 0;"><b>Service:</b> ${booking.category.title}</p>
-                            <p style="margin: 6px 0;"><b>Date:</b> ${booking.bookingDate}</p>
-                            <p style="margin: 6px 0;"><b>Time:</b> ${booking.slotTime.startTime} – ${booking.slotTime.endTime}</p>
-                            <p style="margin: 6px 0;"><b>Mode:</b> ${booking.sessionMode}</p>
-                            ${meetLinkHtml}
-                        </div>
-                    <p style="font-size: 13px; color: #64748b;">Warm regards,<br/>The Wellbeing Clinic</p>
+                <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; background: #FFFEFA; border: 1px solid #E8D095; border-radius: 14px; color: #1F1B14;">
+                    <h2 style="color: #9C7520; margin-top: 0;">Session Reminder — The Wellbeing Clinic</h2>
+                    <p>Hi <b>${safe.clientName}</b>,</p>
+                    <p style="color: #4A4235;">${escapeHtml(reminderMessage)}</p>
+                    <div style="background: #FDF9EE; border: 1px solid #E8D095; padding: 16px; border-radius: 10px; margin: 16px 0;">
+                        <p style="margin: 6px 0;"><b>Service:</b> ${safe.serviceTitle}</p>
+                        <p style="margin: 6px 0;"><b>Date:</b> ${safe.bookingDate}</p>
+                        <p style="margin: 6px 0;"><b>Time:</b> ${safe.startTime} – ${safe.endTime} IST</p>
+                        <p style="margin: 6px 0;"><b>Mode:</b> ${safe.modeLabel}</p>
+                        ${safe.meetHtml}
+                        ${safe.locationHtml}
+                    </div>
+                    <p style="font-size: 13px; color: #786E5D;">Warm regards,<br/>The Wellbeing Clinic</p>
                 </div>
-                `
+            `
         });
 
         return true

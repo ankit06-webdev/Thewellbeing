@@ -74,7 +74,7 @@ export default function AdminDashboard() {
         {/* Desktop Sticky Sidebar */}
         <aside className="hidden lg:flex lg:flex-col lg:w-72 shrink-0 lg:sticky lg:top-24 bg-white rounded-3xl border border-ink-900/10 shadow-xs overflow-hidden">
           {/* Clinic Brand Header */}
-          <div className="p-6 bg-gradient-to-br from-sage-800 to-sage-700 text-alabaster space-y-4">
+          <div className="p-6 bg-gold-gradient text-alabaster space-y-4">
             <div className="flex items-center gap-3">
               <img
                 src={logo}
@@ -125,7 +125,7 @@ export default function AdminDashboard() {
                   <span
                     className={`relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                       isActive
-                        ? 'bg-sage-700 text-white shadow-xs'
+                        ? 'bg-gold-gradient text-white shadow-xs'
                         : 'bg-alabaster text-sage-700'
                     }`}
                   >
@@ -159,6 +159,7 @@ export default function AdminDashboard() {
             {[
               { to: '/', label: 'View Live Website' },
               { to: '/services', label: 'Public Services Page' },
+              { to: '/blog', label: 'Public Journal' },
               { to: '/book', label: 'Preview Booking Flow' },
             ].map((item) => (
               <Link
@@ -177,7 +178,7 @@ export default function AdminDashboard() {
         <div className="flex-1 min-w-0 w-full space-y-6">
           {/* Mobile/Tablet Header + Compact Tab Bar */}
           <div className="lg:hidden space-y-4">
-            <div className="bg-gradient-to-br from-sage-800 to-sage-700 text-alabaster rounded-3xl p-5 flex items-center justify-between gap-3 shadow-sm">
+            <div className="bg-gold-gradient text-alabaster rounded-3xl p-5 flex items-center justify-between gap-3 shadow-sm">
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={logo}

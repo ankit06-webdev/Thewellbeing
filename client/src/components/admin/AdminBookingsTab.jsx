@@ -226,19 +226,19 @@ export default function AdminBookingsTab() {
     <div className="space-y-6">
       {/* Live Analytics KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="relative overflow-hidden bg-gradient-to-br from-sage-800 to-sage-700 text-alabaster rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow space-y-2">
+        <div className="relative overflow-hidden bg-gold-gradient text-white rounded-3xl p-5 shadow-sm hover:shadow-md transition-shadow space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-sage-100 uppercase tracking-wider font-semibold">
+            <span className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">
               Total Revenue
             </span>
-            <span className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
               <IndianRupee className="w-4 h-4 text-white" />
             </span>
           </div>
           <div className="font-serif text-2xl sm:text-3xl text-white">
             {loading ? '—' : `₹${stats.revenue.toLocaleString('en-IN')}`}
           </div>
-          <div className="text-[11px] text-sage-100/80">Paid bookings only</div>
+          <div className="text-[11px] text-white/85">Paid bookings only</div>
         </div>
 
         <div className="bg-white rounded-3xl p-5 border border-ink-900/10 shadow-xs hover:border-sage-600/35 hover:shadow-md transition-all space-y-2">

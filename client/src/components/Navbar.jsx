@@ -13,6 +13,7 @@ import logo from '../assets/logo.jpg';
 export const Navbar = () => {
   const { user, dbUser, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const lastScrollY = useRef(0);
   const navigate = useNavigate();
@@ -32,9 +33,17 @@ export const Navbar = () => {
   });
 
   const handleLogout = async () => {
-    await logout();
-    setIsMobileMenuOpen(false);
-    navigate('/');
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      const result = await logout();
+      setIsMobileMenuOpen(false);
+      if (result?.success !== false) {
+        navigate('/');
+      }
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const navLinkClass = ({ isActive }) =>
@@ -107,7 +116,7 @@ export const Navbar = () => {
         <div className="flex items-center gap-2.5">
           <Link
             to="/book"
-            className="hidden sm:inline-flex items-center gap-1.5 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-5 py-2.5 rounded-full transition shadow-sm"
+            className="hidden sm:inline-flex items-center gap-1.5 bg-gold-gradient bg-gold-gradient-hover text-white text-sm font-medium px-5 py-2.5 rounded-full transition shadow-sm"
           >
             <span>Book a Session</span>
             <ArrowRight className="w-4 h-4" />
@@ -116,10 +125,11 @@ export const Navbar = () => {
           {user ? (
             <button
               onClick={handleLogout}
-              className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 hover:text-ink-900 px-4 py-2.5 rounded-full border border-ink-900/15 hover:border-sage-700/40 hover:bg-sand/60 transition cursor-pointer"
+              disabled={isLoggingOut}
+              className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 hover:text-ink-900 px-4 py-2.5 rounded-full border border-ink-900/15 hover:border-sage-700/40 hover:bg-sand/60 transition cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-4 h-4" />
-              <span>Logout</span>
+              <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
             </button>
           ) : (
             <Link
@@ -179,9 +189,10 @@ export const Navbar = () => {
                 {user ? (
                   <button
                     onClick={handleLogout}
-                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-terracotta-500 hover:bg-sand transition cursor-pointer"
+                    disabled={isLoggingOut}
+                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-terracotta-500 hover:bg-sand transition cursor-pointer disabled:opacity-60"
                   >
-                    Logout
+                    {isLoggingOut ? 'Logging out...' : 'Logout'}
                   </button>
                 ) : (
                   <Link
