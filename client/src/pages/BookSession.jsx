@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { pageStagger, fadeUpItem } from '../utils/motionPresets';
 import {
   ArrowLeft,
   ArrowRight,
@@ -852,20 +853,36 @@ export default function BookSession() {
   return (
     <section className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
       {/* Header */}
-      <div className="text-center max-w-2xl mx-auto space-y-2">
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sage-700">
+      <motion.div
+        variants={pageStagger}
+        initial="hidden"
+        animate="visible"
+        className="text-center max-w-2xl mx-auto space-y-2"
+      >
+        <motion.div
+          variants={fadeUpItem}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sage-700"
+        >
           <ShieldCheck className="w-4 h-4" /> Confidential Booking
-        </div>
-        <h1 className="font-serif text-3xl sm:text-4xl text-ink-900">
+        </motion.div>
+        <motion.h1
+          variants={fadeUpItem}
+          className="font-serif text-3xl sm:text-4xl text-ink-900"
+        >
           Book your therapy session
-        </h1>
-        <p className="text-sm text-ink-500">
+        </motion.h1>
+        <motion.p variants={fadeUpItem} className="text-sm text-ink-500">
           Take your time. Slots are held for 10 minutes once you continue to payment.
-        </p>
-      </div>
+        </motion.p>
+      </motion.div>
 
       {/* Progress Stepper */}
-      <div className="flex items-center justify-between gap-2 bg-white rounded-2xl p-3 sm:p-4 border border-ink-900/10 shadow-xs">
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="flex items-center justify-between gap-2 bg-white rounded-2xl p-3 sm:p-4 border border-ink-900/10 shadow-xs"
+      >
         {STEPS.map((item, idx) => {
           const isCompleted = step > item.id;
           const isCurrent = step === item.id;
@@ -914,10 +931,15 @@ export default function BookSession() {
             </div>
           );
         })}
-      </div>
+      </motion.div>
 
       {/* Main Wizard Card */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-ink-900/10 shadow-sm">
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="bg-white rounded-3xl p-6 sm:p-8 border border-ink-900/10 shadow-sm"
+      >
         {/* Global Alert Banner */}
         <AnimatePresence>
           {error && (
@@ -1423,7 +1445,7 @@ export default function BookSession() {
             )}
           </AnimatePresence>
         )}
-      </div>
+      </motion.div>
     </section>
   );
 }

@@ -24,8 +24,8 @@ const SCENES = [
     alt: 'Young man seated at a wooden desk at night in a dim cozy home, resting his forehead in quiet exhaustion',
     objectPosition: 'object-[46%_28%]',
     range: [0, 0.25],
-    scaleFrom: 1.0,
-    scaleTo: 1.13,
+    scaleFrom: 1.05,
+    scaleTo: 1.15,
     xFrom: '0%',
     xTo: '-1.5%',
     yFrom: '0%',
@@ -40,7 +40,7 @@ const SCENES = [
     alt: 'Over-the-shoulder view of the young man typing on a softly glowing laptop at twilight looking for therapy',
     objectPosition: 'object-[42%_28%]',
     range: [0.25, 0.5],
-    scaleFrom: 1.04,
+    scaleFrom: 1.05,
     scaleTo: 1.18,
     xFrom: '1%',
     xTo: '-2.5%',
@@ -74,8 +74,8 @@ const SCENES = [
     alt: 'Calm 1-on-1 therapy conversation between the young man and a warm psychologist in a sunlit arched room',
     objectPosition: 'object-[50%_26%]',
     range: [0.75, 0.92],
-    scaleFrom: 1.0,
-    scaleTo: 1.1,
+    scaleFrom: 1.05,
+    scaleTo: 1.13,
     xFrom: '0%',
     xTo: '0%',
     yFrom: '0%',
@@ -91,7 +91,7 @@ const SCENES = [
     objectPosition: 'object-[34%_12%] sm:object-[34%_20%]',
     range: [0.92, 1.0],
     scaleFrom: 1.12,
-    scaleTo: 1.01,
+    scaleTo: 1.05,
     xFrom: '-1.5%',
     xTo: '0%',
     yFrom: '0%',
@@ -117,7 +117,7 @@ function getSceneIndex(p) {
   return 4;
 }
 
-function SceneLayer({ scene, progress, isFirst, isLast, tiltX, tiltY }) {
+function SceneLayer({ scene, progress, isFirst, isLast, tiltX, tiltY, enable3DTilt }) {
   const [start, end] = scene.range;
   const fade = 0.055;
 
@@ -142,7 +142,7 @@ function SceneLayer({ scene, progress, isFirst, isLast, tiltX, tiltY }) {
 
   return (
     <motion.div
-      style={{ opacity, willChange: 'opacity' }}
+      style={{ opacity }}
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
       <motion.div
@@ -150,10 +150,14 @@ function SceneLayer({ scene, progress, isFirst, isLast, tiltX, tiltY }) {
           scale,
           x,
           y,
-          rotateX: tiltX,
-          rotateY: tiltY,
-          transformStyle: 'preserve-3d',
-          willChange: 'transform',
+          ...(enable3DTilt
+            ? {
+                rotateX: tiltX,
+                rotateY: tiltY,
+                transformStyle: 'preserve-3d',
+                willChange: 'transform',
+              }
+            : {}),
         }}
         className="w-full h-full"
       >
@@ -161,7 +165,8 @@ function SceneLayer({ scene, progress, isFirst, isLast, tiltX, tiltY }) {
           src={scene.image}
           alt={scene.alt}
           className={`w-full h-full object-cover ${scene.objectPosition} ${scene.imageClass || ''} select-none`}
-          loading={scene.id <= 1 ? 'eager' : 'lazy'}
+          loading="eager"
+          decoding="async"
         />
         {scene.warmOverlay && (
           <div
@@ -221,6 +226,12 @@ function CompactBubble({
 export default function Journey3D() {
   const wrapperRef = useRef(null);
   const [activeScene, setActiveScene] = useState(0);
+  const [enable3DTilt] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  );
 
   // Subtle interactive 3D pointer tilt on desktop
   const pointerX = useMotionValue(0);
@@ -258,7 +269,7 @@ export default function Journey3D() {
   });
 
   const handlePointerMove = (e) => {
-    if (!wrapperRef.current) return;
+    if (!enable3DTilt || !wrapperRef.current) return;
     const nx = e.clientX / window.innerWidth - 0.5;
     const ny = e.clientY / window.innerHeight - 0.5;
     pointerX.set(nx);
@@ -301,10 +312,10 @@ export default function Journey3D() {
       className="relative h-[430vh] sm:h-[460vh] bg-[#1C262E]"
     >
       <div
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-        style={{ perspective: '1200px' }}
-        className="sticky top-0 h-[100svh] w-full overflow-hidden"
+        onPointerMove={enable3DTilt ? handlePointerMove : undefined}
+        onPointerLeave={enable3DTilt ? handlePointerLeave : undefined}
+        style={enable3DTilt ? { perspective: '1200px' } : undefined}
+        className="sticky top-0 h-[100lvh] sm:h-screen w-full overflow-hidden"
       >
         {/* Full-bleed cross-fading cinematic scenes with continuous 3D depth zoom */}
         {SCENES.map((scene, idx) => (
@@ -316,6 +327,7 @@ export default function Journey3D() {
             isLast={idx === SCENES.length - 1}
             tiltX={tiltX}
             tiltY={tiltY}
+            enable3DTilt={enable3DTilt}
           />
         ))}
 
@@ -356,6 +368,8 @@ export default function Journey3D() {
           ))}
         </motion.div>
 
+        {/* Interactive UI overlay sized to dynamic viewport so controls never clip behind mobile URL bar */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[100dvh] sm:h-full z-20">
         {/* Top-left scene pill */}
         <div className="pointer-events-none absolute top-4 sm:top-6 left-3.5 sm:left-8 z-20 flex flex-col gap-1.5">
           <div
@@ -390,7 +404,7 @@ export default function Journey3D() {
         <button
           type="button"
           onClick={skipToWebsite}
-          className={`absolute top-3.5 sm:top-6 right-3.5 sm:right-8 z-20 inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full text-xs sm:text-[11px] font-medium backdrop-blur-md border transition-all cursor-pointer ${
+          className={`pointer-events-auto absolute top-3.5 sm:top-6 right-3.5 sm:right-8 z-20 inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full text-xs sm:text-[11px] font-medium backdrop-blur-md border transition-all cursor-pointer ${
             isDark
               ? 'bg-ink-900/55 hover:bg-ink-900/75 text-alabaster border-white/20'
               : 'bg-alabaster/85 hover:bg-white text-ink-900 border-ink-900/15'
@@ -574,7 +588,7 @@ export default function Journey3D() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-x-4 bottom-40 sm:bottom-24 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-auto md:right-10 lg:right-16 z-30 flex justify-center md:justify-end"
+              className="pointer-events-auto absolute inset-x-4 bottom-40 sm:bottom-24 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-auto md:right-10 lg:right-16 z-30 flex justify-center md:justify-end"
             >
               <div className="max-w-sm lg:max-w-md w-full bg-alabaster/85 backdrop-blur-xl rounded-3xl p-5 sm:p-7 border border-white/75 shadow-2xl text-center md:text-left space-y-3.5">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sage-700">
@@ -606,7 +620,7 @@ export default function Journey3D() {
         </AnimatePresence>
 
         {/* Bottom compact interactive 5-scene stepper */}
-        <div className="absolute bottom-[5.75rem] sm:bottom-4 inset-x-3 z-20 flex flex-col items-center gap-1.5">
+        <div className="pointer-events-auto absolute bottom-[5.75rem] sm:bottom-4 inset-x-3 z-20 flex flex-col items-center gap-1.5">
           <div className="w-40 sm:w-56 h-0.5 rounded-full bg-white/25 overflow-hidden">
             <motion.div
               style={{ scaleX: railScale, transformOrigin: '0% 50%' }}
@@ -642,6 +656,7 @@ export default function Journey3D() {
               );
             })}
           </div>
+        </div>
         </div>
       </div>
     </section>

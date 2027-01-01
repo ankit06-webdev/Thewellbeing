@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { pageStagger, fadeUpItem, cardStagger, cardItem } from '../utils/motionPresets';
 import {
   CalendarDays,
   Clock,
@@ -326,25 +327,34 @@ export default function ClientPortal() {
     <section className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
       {/* Header Banner */}
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        variants={pageStagger}
+        initial="hidden"
+        animate="visible"
         className="bg-white rounded-3xl p-6 sm:p-8 border border-ink-900/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-5"
       >
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sage-700">
+          <motion.div
+            variants={fadeUpItem}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-sage-700"
+          >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Private Client Portal</span>
-          </div>
-          <h1 className="font-serif text-3xl sm:text-4xl text-ink-900">
+          </motion.div>
+          <motion.h1
+            variants={fadeUpItem}
+            className="font-serif text-3xl sm:text-4xl text-ink-900"
+          >
             Welcome back, {displayName}
-          </h1>
-          <p className="text-sm text-ink-500">
+          </motion.h1>
+          <motion.p variants={fadeUpItem} className="text-sm text-ink-500">
             View your upcoming appointments, meeting links, clinic directions, and session receipts.
-          </p>
+          </motion.p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <motion.div
+          variants={fadeUpItem}
+          className="flex flex-wrap items-center gap-2.5 shrink-0"
+        >
           <button
             type="button"
             onClick={() => loadPortalData(true)}
@@ -361,27 +371,33 @@ export default function ClientPortal() {
             <span>Book Session</span>
             <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
-        </div>
+        </motion.div>
       </motion.div>
 
       {/* Quick Summary Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <motion.div
+        variants={cardStagger}
+        initial="hidden"
+        animate="visible"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+      >
         {[
           { label: 'Upcoming Sessions', value: upcoming.length, accent: 'text-sage-800 bg-sage-50 border-sage-200' },
           { label: 'Completed Sessions', value: completedCount, accent: 'text-ink-900 bg-white border-ink-900/10' },
           { label: 'Total Bookings', value: bookings.length, accent: 'text-ink-900 bg-white border-ink-900/10' },
         ].map((stat) => (
-          <div
+          <motion.div
             key={stat.label}
+            variants={cardItem}
             className={`rounded-2xl p-5 border shadow-xs ${stat.accent}`}
           >
             <div className="text-xs font-medium uppercase tracking-wider text-ink-500">
               {stat.label}
             </div>
             <div className="font-serif text-3xl mt-1">{loading ? '—' : stat.value}</div>
-          </div>
+          </motion.div>
         ))}
-      </div>
+      </motion.div>
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-900/10 pb-3">

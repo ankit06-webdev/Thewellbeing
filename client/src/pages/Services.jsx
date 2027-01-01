@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { pageStagger, fadeUpItem } from '../utils/motionPresets';
 import {
   ArrowRight,
   Clock,
@@ -93,18 +94,35 @@ export default function Services() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.1]"
         />
-        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-18 space-y-5">
-          <div className="inline-flex items-center gap-1.5 bg-sage-100 text-sage-800 text-xs font-semibold uppercase tracking-widest px-3.5 py-1.5 rounded-full">
+        <motion.div
+          variants={pageStagger}
+          initial="hidden"
+          animate="visible"
+          className="relative max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-18 space-y-5"
+        >
+          <motion.div
+            variants={fadeUpItem}
+            className="inline-flex items-center gap-1.5 bg-sage-100 text-sage-800 text-xs font-semibold uppercase tracking-widest px-3.5 py-1.5 rounded-full"
+          >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Therapy Services &amp; Fees</span>
-          </div>
-          <h1 className="font-serif text-4xl sm:text-5xl text-ink-900 max-w-2xl leading-[1.12]">
+          </motion.div>
+          <motion.h1
+            variants={fadeUpItem}
+            className="font-serif text-4xl sm:text-5xl text-ink-900 max-w-2xl leading-[1.12]"
+          >
             Focused, confidential care paced around what you need.
-          </h1>
-          <p className="text-base text-ink-700 max-w-xl leading-relaxed">
+          </motion.h1>
+          <motion.p
+            variants={fadeUpItem}
+            className="text-base text-ink-700 max-w-xl leading-relaxed"
+          >
             Transparent session pricing with no hidden fees. Choose any area of support below to view live availability and book online or in clinic.
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-600 pt-1">
+          </motion.p>
+          <motion.div
+            variants={fadeUpItem}
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-600 pt-1"
+          >
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-sage-700" /> 100% Confidential
             </span>
@@ -114,13 +132,18 @@ export default function Services() {
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-sage-700" /> In-Clinic by Appointment
             </span>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </section>
 
       {/* Filter & Search Bar */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
           <div className="flex flex-wrap items-center gap-2">
             {MODE_FILTERS.map((f) => {
               const active = modeFilter === f.id;
@@ -152,7 +175,7 @@ export default function Services() {
               className="w-full pl-10 pr-4 py-2.5 rounded-full border border-ink-900/15 bg-white text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30 focus:border-sage-600"
             />
           </div>
-        </div>
+        </motion.div>
 
         {/* Services Grid */}
         {loading ? (

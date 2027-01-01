@@ -211,7 +211,7 @@ export default function Home() {
       {/* FULL-SCREEN 3D STORY INTRO — PLAYS FIRST ON LOAD */}
       <Suspense
         fallback={
-          <section className="h-screen bg-[#1B2630] flex flex-col items-center justify-center gap-3 px-4 text-center">
+          <section className="h-[100dvh] bg-[#1B2630] flex flex-col items-center justify-center gap-3 px-4 text-center">
             <div className="w-8 h-8 rounded-full border-2 border-sage-200/40 border-t-sage-200 animate-spin" />
             <p className="text-sm text-alabaster/80">Preparing your calm space...</p>
           </section>

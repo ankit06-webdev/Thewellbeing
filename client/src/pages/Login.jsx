@@ -8,6 +8,7 @@ import {
   sendPasswordResetEmail,
 } from 'firebase/auth';
 import { motion, AnimatePresence } from 'framer-motion';
+import { pageStagger, fadeUpItem } from '../utils/motionPresets';
 import {
   Mail,
   Lock,
@@ -173,7 +174,12 @@ export default function Login() {
         className="grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden bg-white border border-ink-900/10 shadow-xl"
       >
         {/* Left Calm Editorial Panel */}
-        <div className="relative hidden lg:flex lg:col-span-5 flex-col justify-between p-9 text-alabaster overflow-hidden bg-sage-800">
+        <motion.div
+          variants={pageStagger}
+          initial="hidden"
+          animate="visible"
+          className="relative hidden lg:flex lg:col-span-5 flex-col justify-between p-9 text-alabaster overflow-hidden bg-sage-800"
+        >
           <img
             src={clinicRoomImg}
             alt="Sunlit calm therapy sanctuary"
@@ -185,16 +191,25 @@ export default function Login() {
           />
 
           <div className="relative space-y-2">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-sage-200">
+            <motion.div
+              variants={fadeUpItem}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest text-sage-200"
+            >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Private Client Access</span>
-            </div>
-            <h2 className="font-serif text-3xl text-white leading-snug pt-2">
+            </motion.div>
+            <motion.h2
+              variants={fadeUpItem}
+              className="font-serif text-3xl text-white leading-snug pt-2"
+            >
               Your calm, confidential space starts here.
-            </h2>
+            </motion.h2>
           </div>
 
-          <div className="relative space-y-4 text-sm text-sage-100/90 leading-relaxed">
+          <motion.div
+            variants={fadeUpItem}
+            className="relative space-y-4 text-sm text-sage-100/90 leading-relaxed"
+          >
             <p>
               Sign in to book online or in-clinic therapy sessions, view Google Meet links, and manage your appointments privately.
             </p>
@@ -203,12 +218,17 @@ export default function Login() {
               <div>• Never shared with third parties</div>
               <div>• Instant confirmation &amp; reminders</div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         {/* Right Auth Form Panel */}
-        <div className="lg:col-span-7 p-6 sm:p-10 space-y-6">
-          <div className="space-y-1.5">
+        <motion.div
+          variants={pageStagger}
+          initial="hidden"
+          animate="visible"
+          className="lg:col-span-7 p-6 sm:p-10 space-y-6"
+        >
+          <motion.div variants={fadeUpItem} className="space-y-1.5">
             <div className="text-xs font-semibold uppercase tracking-widest text-sage-700">
               Welcome to The Wellbeing
             </div>
@@ -221,10 +241,10 @@ export default function Login() {
                 <span>Your booking selection is saved—sign in to continue to payment.</span>
               </p>
             )}
-          </div>
+          </motion.div>
 
           {/* Mode Toggle Tabs */}
-          <div className="grid grid-cols-2 p-1 rounded-full bg-sand/70 border border-ink-900/5">
+          <motion.div variants={fadeUpItem} className="grid grid-cols-2 p-1 rounded-full bg-sand/70 border border-ink-900/5">
             <button
               type="button"
               onClick={() => {
@@ -255,10 +275,11 @@ export default function Login() {
             >
               Create Account
             </button>
-          </div>
+          </motion.div>
 
           {/* Google Sign-In Button */}
-          <button
+          <motion.button
+            variants={fadeUpItem}
             type="button"
             onClick={handleGoogleSignIn}
             disabled={isBusy}
@@ -287,13 +308,13 @@ export default function Login() {
               </svg>
             )}
             <span>{googleLoading ? 'Connecting with Google...' : 'Continue with Google'}</span>
-          </button>
+          </motion.button>
 
-          <div className="relative flex items-center gap-3 text-xs text-ink-500">
+          <motion.div variants={fadeUpItem} className="relative flex items-center gap-3 text-xs text-ink-500">
             <span className="flex-1 h-px bg-ink-900/10" />
             <span>or use email</span>
             <span className="flex-1 h-px bg-ink-900/10" />
-          </div>
+          </motion.div>
 
           {/* Alerts */}
           <AnimatePresence>
@@ -323,7 +344,7 @@ export default function Login() {
           </AnimatePresence>
 
           {/* Email / Password Form */}
-          <form onSubmit={handleEmailSubmit} className="space-y-4">
+          <motion.form variants={fadeUpItem} onSubmit={handleEmailSubmit} className="space-y-4">
             <AnimatePresence initial={false}>
               {mode === 'signup' && (
                 <motion.div
@@ -423,9 +444,9 @@ export default function Login() {
                 </>
               )}
             </button>
-          </form>
+          </motion.form>
 
-          <p className="text-[11px] text-ink-500 text-center leading-relaxed">
+          <motion.p variants={fadeUpItem} className="text-[11px] text-ink-500 text-center leading-relaxed">
             By continuing, you agree to our{' '}
             <Link to="/terms" className="text-sage-700 underline underline-offset-2">
               Terms
@@ -435,8 +456,8 @@ export default function Login() {
               Privacy Policy
             </Link>
             .
-          </p>
-        </div>
+          </motion.p>
+        </motion.div>
       </motion.div>
     </section>
   );

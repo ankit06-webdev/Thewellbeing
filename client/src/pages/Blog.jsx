@@ -180,7 +180,12 @@ export default function Blog() {
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 space-y-10">
         {/* Search & Category Tag Filter Bar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.48, delay: 0.18, ease: easeCalm }}
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+        >
           <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
             {availableTags.map((tag) => {
               const isActive = selectedTag === tag;
@@ -222,7 +227,7 @@ export default function Blog() {
               </button>
             )}
           </div>
-        </div>
+        </motion.div>
 
         {/* Error Banner */}
         {error && (
