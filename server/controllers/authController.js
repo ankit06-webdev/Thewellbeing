@@ -7,7 +7,9 @@ const loginUser = async (req, res) => {
         let user = await User.findOne({ firebaseUid: uid })
 
         if (!user) {
-            const role = req.user.email === process.env.ADMIN_EMAIL ? "admin" : "client"
+            const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase()
+            const userEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
+            const role = adminEmail && userEmail === adminEmail ? "admin" : "client"
             user = await User.create({
                 firebaseUid: uid,
                 email: email,

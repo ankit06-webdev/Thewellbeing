@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -21,8 +21,44 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { formatTime12Hour, formatTimeRange12Hour } from '../utils/timeFormat';
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const MEET_JOIN_WINDOW_MINUTES = 10;
+const MEET_JOIN_WINDOW_MS = MEET_JOIN_WINDOW_MINUTES * 60 * 1000;
+
+function getMeetWindowState(booking, nowMs) {
+  const dateStr = booking?.bookingDate;
+  const start = normalizeHHMM(booking?.slotTime?.startTime || '');
+  const end = normalizeHHMM(booking?.slotTime?.endTime || '');
+  if (!dateStr || !HH_MM_REGEX.test(start) || !HH_MM_REGEX.test(end)) {
+    return { isOpen: false, isEnded: false, opensAtLabel: '', minutesUntilOpen: null };
+  }
+
+  const startMs = new Date(`${dateStr}T${start}:00+05:30`).getTime();
+  const endMs = new Date(`${dateStr}T${end}:00+05:30`).getTime();
+  const serverOpensAtMs = booking?.meetOpensAt ? new Date(booking.meetOpensAt).getTime() : NaN;
+  const opensAtMs = Number.isFinite(serverOpensAtMs)
+    ? serverOpensAtMs
+    : startMs - MEET_JOIN_WINDOW_MS;
+
+  const isEnded = nowMs > endMs;
+  const isOpen = nowMs >= opensAtMs && !isEnded;
+  const opensAtDate = new Date(opensAtMs);
+  const opensAtLabel = Number.isNaN(opensAtDate.getTime())
+    ? ''
+    : opensAtDate.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      });
+  const minutesUntilOpen = opensAtMs > nowMs ? Math.ceil((opensAtMs - nowMs) / 60000) : 0;
+
+  return { isOpen, isEnded, opensAtLabel, minutesUntilOpen };
+}
 
 const STATUS_STYLES = {
   confirmed: {
@@ -40,6 +76,10 @@ const STATUS_STYLES = {
   cancelled: {
     label: 'Cancelled',
     className: 'bg-terracotta-500/10 text-terracotta-500 border-terracotta-500/25',
+  },
+  expired: {
+    label: 'Hold Expired',
+    className: 'bg-sand text-ink-500 border-ink-900/10',
   },
 };
 
@@ -123,7 +163,11 @@ function safeBucketBookings(bookings) {
       return;
     }
 
-    if (b.bookingStatus === 'cancelled' || b.bookingStatus === 'completed') {
+    if (
+      b.bookingStatus === 'cancelled' ||
+      b.bookingStatus === 'completed' ||
+      b.bookingStatus === 'expired'
+    ) {
       past.push(b);
       return;
     }
@@ -151,6 +195,8 @@ export default function ClientPortal() {
   const [activeTab, setActiveTab] = useState('upcoming');
   const [expandedId, setExpandedId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const autoRefetchedIdsRef = useRef(new Set());
 
   const loadPortalData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -220,6 +266,29 @@ export default function ClientPortal() {
       active = false;
     };
   }, []);
+
+  // Refresh clock every 15s so the 10-minute Google Meet window unlocks live without manual reload
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const shouldRefetch = bookings.some((b) => {
+      if (b.sessionMode !== 'online' || b.bookingStatus !== 'confirmed') return false;
+      if (b.googleMeetLink || autoRefetchedIdsRef.current.has(b._id)) return false;
+      if (b.hasMeetLinkAssigned === false) return false;
+      const win = getMeetWindowState(b, nowMs);
+      if (win.isOpen) {
+        autoRefetchedIdsRef.current.add(b._id);
+        return true;
+      }
+      return false;
+    });
+    if (shouldRefetch) {
+      loadPortalData(true);
+    }
+  }, [bookings, nowMs, loadPortalData]);
 
   const { upcoming, pending, past } = useMemo(() => safeBucketBookings(bookings), [bookings]);
 
@@ -409,12 +478,17 @@ export default function ClientPortal() {
             const canRequestReschedule =
               booking.bookingStatus === 'confirmed' && hoursUntil !== null && hoursUntil > 24;
             const hasMeetLink = Boolean(booking.googleMeetLink && booking.googleMeetLink.trim());
+            const meetWindow = isOnline ? getMeetWindowState(booking, nowMs) : null;
+            const canJoinMeetNow = isOnline && hasMeetLink && meetWindow?.isOpen;
             const rescheduleMailto = `mailto:?subject=${encodeURIComponent(
               `Reschedule Request — Ref ${booking._id}`
             )}&body=${encodeURIComponent(
               `Hello,\n\nI would like to request a reschedule for my upcoming session:\n- Service: ${
                 booking.category?.title || 'Therapy Session'
-              }\n- Current Date: ${booking.bookingDate} (${startTime} – ${endTime} IST)\n- Reference ID: ${
+              }\n- Current Date: ${booking.bookingDate} (${formatTimeRange12Hour(
+                startTime,
+                endTime
+              )} IST)\n- Reference ID: ${
                 booking._id
               }\n\nPreferred alternative dates/times:\n`
             )}`;
@@ -479,7 +553,7 @@ export default function ClientPortal() {
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-sage-700" />
-                      {startTime} – {endTime} IST
+                      {formatTimeRange12Hour(startTime, endTime)} IST
                     </span>
                   </div>
 
@@ -487,13 +561,15 @@ export default function ClientPortal() {
                   {booking.bookingStatus === 'confirmed' && activeTab === 'upcoming' && (
                     <div className="bg-alabaster rounded-2xl p-4 border border-ink-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       {isOnline ? (
-                        hasMeetLink ? (
+                        canJoinMeetNow ? (
                           <>
                             <div className="text-xs text-ink-700">
                               <div className="font-semibold text-ink-900 mb-0.5">
                                 Online Session Link Ready
                               </div>
-                              <span>Join quietly a few minutes before {startTime} IST.</span>
+                              <span>
+                                Join quietly a few minutes before {formatTime12Hour(startTime)} IST.
+                              </span>
                             </div>
                             <a
                               href={booking.googleMeetLink}
@@ -506,11 +582,26 @@ export default function ClientPortal() {
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           </>
+                        ) : meetWindow && !meetWindow.isOpen && !meetWindow.isEnded ? (
+                          <div className="text-xs text-ink-700 flex items-start gap-2">
+                            <Clock className="w-4 h-4 text-sage-700 shrink-0 mt-0.5" />
+                            <span>
+                              <strong className="text-ink-900">
+                                Join link unlocks {MEET_JOIN_WINDOW_MINUTES} minutes before your session
+                              </strong>
+                              {meetWindow.opensAtLabel ? ` (${meetWindow.opensAtLabel} IST).` : '.'}
+                              {meetWindow.minutesUntilOpen <= 60 && meetWindow.minutesUntilOpen > 0
+                                ? ` Opens in ${meetWindow.minutesUntilOpen} min.`
+                                : ''}
+                            </span>
+                          </div>
                         ) : (
                           <div className="text-xs text-ink-700 flex items-start gap-2">
                             <Video className="w-4 h-4 text-sage-700 shrink-0 mt-0.5" />
                             <span>
-                              Your Google Meet link will appear here before the session and will also be included in your reminder email.
+                              {meetWindow?.isEnded
+                                ? 'This session has ended, so the Google Meet link is now closed.'
+                                : 'Your Google Meet link will appear here 10 minutes before the session and will also be included in your reminder email.'}
                             </span>
                           </div>
                         )

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 export const Footer = () => {
   return (
     <footer className="bg-[#155246] text-[#D6E8DF] mt-16">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-24 md:py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
         <div>
           <div className="font-serif text-xl text-white mb-2">The Wellbeing</div>
           <p className="text-sm text-[#B4D4C5]/90 leading-relaxed max-w-xs">

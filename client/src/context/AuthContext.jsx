@@ -66,6 +66,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        setAuthLoading(true);
         setUser(firebaseUser);
         await syncDbUser(firebaseUser);
       } else {

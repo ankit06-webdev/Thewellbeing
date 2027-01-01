@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { ClinicSettingsSkeleton, RefreshProgressBar } from './AdminSkeleton';
+import { formatTime12Hour, formatTimeRange12Hour } from '../../utils/timeFormat';
 
 const DAY_LABELS = [
   'Sunday',
@@ -346,7 +347,7 @@ export default function AdminClinicSettingsTab() {
           setSection('schedule');
           setActiveDay(day.dayOfWeek);
           setError(
-            `${DAY_LABELS[day.dayOfWeek]} has an invalid time format. Use strict 2-digit HH:MM (e.g., 09:00).`
+            `${DAY_LABELS[day.dayOfWeek]} has an invalid time format. Please select a valid start and end time.`
           );
           return;
         }
@@ -354,7 +355,9 @@ export default function AdminClinicSettingsTab() {
           setSection('schedule');
           setActiveDay(day.dayOfWeek);
           setError(
-            `${DAY_LABELS[day.dayOfWeek]}: End time (${endTime}) must be after start time (${startTime}).`
+            `${DAY_LABELS[day.dayOfWeek]}: End time (${formatTime12Hour(
+              endTime
+            )}) must be after start time (${formatTime12Hour(startTime)}).`
           );
           return;
         }
@@ -362,7 +365,9 @@ export default function AdminClinicSettingsTab() {
           setSection('schedule');
           setActiveDay(day.dayOfWeek);
           setError(
-            `${DAY_LABELS[day.dayOfWeek]} has duplicate slot start time ${startTime}.`
+            `${DAY_LABELS[day.dayOfWeek]} has duplicate slot start time ${formatTime12Hour(
+              startTime
+            )}.`
           );
           return;
         }
@@ -610,43 +615,48 @@ export default function AdminClinicSettingsTab() {
                   {currentDay.slots.map((slot, slotIdx) => (
                     <div
                       key={slotIdx}
-                      className="flex items-center gap-1.5 bg-alabaster/60 p-2 rounded-xl border border-ink-900/10"
+                      className="flex flex-col gap-1 bg-alabaster/60 p-2 rounded-xl border border-ink-900/10"
                     >
-                      <input
-                        type="time"
-                        value={slot.startTime}
-                        onChange={(e) =>
-                          updateSlot(currentDay.dayOfWeek, slotIdx, 'startTime', e.target.value)
-                        }
-                        aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} start`}
-                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                      />
-                      <span className="text-xs text-ink-400">–</span>
-                      <input
-                        type="time"
-                        value={slot.endTime}
-                        onChange={(e) =>
-                          updateSlot(currentDay.dayOfWeek, slotIdx, 'endTime', e.target.value)
-                        }
-                        aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} end`}
-                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeSlot(currentDay.dayOfWeek, slotIdx)}
-                        aria-label="Remove slot"
-                        className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="time"
+                          value={slot.startTime}
+                          onChange={(e) =>
+                            updateSlot(currentDay.dayOfWeek, slotIdx, 'startTime', e.target.value)
+                          }
+                          aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} start`}
+                          className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                        />
+                        <span className="text-xs text-ink-400">–</span>
+                        <input
+                          type="time"
+                          value={slot.endTime}
+                          onChange={(e) =>
+                            updateSlot(currentDay.dayOfWeek, slotIdx, 'endTime', e.target.value)
+                          }
+                          aria-label={`${DAY_LABELS[currentDay.dayOfWeek]} slot ${slotIdx + 1} end`}
+                          className="flex-1 min-w-0 px-2 py-1.5 rounded-lg border border-ink-900/10 bg-white text-xs font-mono text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeSlot(currentDay.dayOfWeek, slotIdx)}
+                          aria-label="Remove slot"
+                          className="p-1.5 rounded-lg text-terracotta-500 hover:bg-terracotta-500/10 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="text-[10px] font-medium text-ink-500 px-1 tabular-nums">
+                        Displays as: {formatTimeRange12Hour(slot.startTime, slot.endTime)} IST
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
 
               <p className="text-[11px] text-ink-500 pt-2 border-t border-ink-900/5">
-                Strict 2-digit 24-hour format (IST) — e.g., <code className="font-mono bg-sand/70 px-1 rounded">09:00</code> to{' '}
-                <code className="font-mono bg-sand/70 px-1 rounded">09:50</code>. Remember to click{' '}
+                Clients see all times in 12-hour AM/PM format (IST) — e.g.,{' '}
+                <span className="font-medium text-ink-700">9:00 AM – 9:50 AM IST</span>. Remember to click{' '}
                 <span className="font-semibold text-ink-700">Save Settings</span> to publish changes.
               </p>
             </div>

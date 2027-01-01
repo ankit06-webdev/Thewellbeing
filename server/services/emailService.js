@@ -30,6 +30,19 @@ const sanitizeHttpUrl = (value) => {
     return escapeHtml(trimmed)
 }
 
+const formatTime12Hour = (timeStr) => {
+    if (typeof timeStr !== 'string') return ''
+    const trimmed = timeStr.trim()
+    const match = trimmed.match(/^([01]?\d|2[0-3]):([0-5]\d)$/)
+    if (!match) return trimmed
+
+    const hours24 = Number(match[1])
+    const minutes = match[2]
+    const period = hours24 >= 12 ? 'PM' : 'AM'
+    const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12
+    return `${hours12}:${minutes} ${period}`
+}
+
 const getClinicLocationTextAndHtml = async (booking) => {
     if (booking.sessionMode !== 'offline') {
         return { text: '', html: '' }
@@ -85,14 +98,23 @@ const getClinicLocationTextAndHtml = async (booking) => {
     }
 }
 
-const buildSessionDetails = async (booking) => {
+const getClientPortalUrl = () => {
+    const firstClientUrl = (process.env.CLIENT_URL || '')
+        .split(',')
+        .map((u) => u.trim().replace(/\/+$/, ''))
+        .filter(Boolean)[0]
+    if (!firstClientUrl || !/^https?:\/\//i.test(firstClientUrl)) return ''
+    return `${firstClientUrl}/portal`
+}
+
+const buildSessionDetails = async (booking, { includeMeetLink = true } = {}) => {
     const clientName = booking.client?.fullName || 'Client'
     const clientEmail = booking.client?.email || ''
     const clientPhone = booking.client?.phone || ''
     const serviceTitle = booking.category?.title || 'Therapy Session'
     const bookingDate = booking.bookingDate || ''
-    const startTime = booking.slotTime?.startTime || ''
-    const endTime = booking.slotTime?.endTime || ''
+    const startTime = formatTime12Hour(booking.slotTime?.startTime || '')
+    const endTime = formatTime12Hour(booking.slotTime?.endTime || '')
     const isOnline = booking.sessionMode === 'online'
     const modeLabel = isOnline ? 'Online (Google Meet)' : 'In-Clinic'
 
@@ -102,10 +124,28 @@ const buildSessionDetails = async (booking) => {
             : ''
     const safeMeetUrl = isOnline ? sanitizeHttpUrl(booking.googleMeetLink) : ''
 
-    const meetText = rawMeetUrl ? `\nGoogle Meet Link: ${rawMeetUrl}` : ''
-    const meetHtml = safeMeetUrl
-        ? `<p style="margin: 14px 0 0;"><a href="${safeMeetUrl}" style="display: inline-block; background: #BF9532; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
-        : ''
+    let meetText = ''
+    let meetHtml = ''
+    if (isOnline && includeMeetLink) {
+        meetText = rawMeetUrl ? `\nGoogle Meet Link: ${rawMeetUrl}` : ''
+        meetHtml = safeMeetUrl
+            ? `<p style="margin: 14px 0 0;"><a href="${safeMeetUrl}" style="display: inline-block; background: #BF9532; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;">Join Google Meet →</a></p>`
+            : ''
+    } else if (isOnline && !includeMeetLink) {
+        const portalUrl = getClientPortalUrl()
+        const safePortalUrl = sanitizeHttpUrl(portalUrl)
+        meetText = `\nGoogle Meet Link: Your join link will be sent in your 1-hour reminder email and unlocks in your Client Portal 10 minutes before the session.${portalUrl ? `\nClient Portal: ${portalUrl}` : ''}`
+        meetHtml = `
+            <div style="margin: 14px 0 0; padding-top: 12px; border-top: 1px solid #E8D095;">
+                <p style="margin: 0; font-size: 13px; color: #4A4235;">Your Google Meet link will be sent in your <b>1-hour reminder email</b> and unlocks in your Client Portal <b>10 minutes before</b> the session.</p>
+                ${
+                    safePortalUrl
+                        ? `<p style="margin: 10px 0 0;"><a href="${safePortalUrl}" style="display: inline-block; background: #1F1B14; color: #ffffff; text-decoration: none; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px;">Open Client Portal →</a></p>`
+                        : ''
+                }
+            </div>
+        `
+    }
 
     const location = await getClinicLocationTextAndHtml(booking)
 
@@ -154,7 +194,7 @@ const sendBookingConfirmationEmail = async (booking) => {
             return false
         }
 
-        const { raw, safe } = await buildSessionDetails(booking)
+        const { raw, safe } = await buildSessionDetails(booking, { includeMeetLink: false })
         const formattedAmount = Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')
         const safeAmount = escapeHtml(formattedAmount)
 
@@ -181,9 +221,10 @@ const sendBookingConfirmationEmail = async (booking) => {
                 </div>
             `
         });
+        console.log(`[EmailService] Confirmation email sent to ${booking.client.email} (booking ${booking._id})`)
         return true
     } catch (error) {
-        console.error(error)
+        console.error(`[EmailService] Failed to send confirmation email to ${booking?.client?.email} (booking ${booking?._id}):`, error?.message || error)
         return false
     }
 }
@@ -202,7 +243,9 @@ const sendSessionReminderEmail = async (booking, reminderType) => {
             ? "This is a gentle reminder that your session is scheduled for tomorrow."
             : "Your session starts in about 1 hour. Please be ready 5 minutes early in a quiet space."
 
-        const { raw, safe } = await buildSessionDetails(booking)
+        const { raw, safe } = await buildSessionDetails(booking, {
+            includeMeetLink: reminderType === '1h',
+        })
 
         await transporter.sendMail({
             from: process.env.EMAIL_USER,
@@ -242,7 +285,7 @@ const sendAdminNewBookingEmail = async (booking) => {
             return false
         }
 
-        const { raw, safe } = await buildSessionDetails(booking)
+        const { raw, safe } = await buildSessionDetails(booking, { includeMeetLink: true })
         const formattedAmount = Number(booking.payment?.amountINR || 0).toLocaleString('en-IN')
         const safeAmount = escapeHtml(formattedAmount)
         const adminUrl = getAdminConsoleUrl()
@@ -285,9 +328,10 @@ const sendAdminNewBookingEmail = async (booking) => {
                 </div>
             `
         })
+        console.log(`[EmailService] Admin new booking email sent to ${adminEmail} (booking ${booking._id})`)
         return true
     } catch (error) {
-        console.error('[EmailService] Failed to send admin new booking email:', error)
+        console.error(`[EmailService] Failed to send admin new booking email (booking ${booking?._id}):`, error?.message || error)
         return false
     }
 }

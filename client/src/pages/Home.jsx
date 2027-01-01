@@ -464,7 +464,12 @@ export default function Home() {
               viewport={{ once: true, amount: 0.15 }}
               className="grid grid-cols-1 md:grid-cols-2 gap-6"
             >
-              {categories.map((cat) => (
+              {categories.map((cat) => {
+                const allowed =
+                  Array.isArray(cat.allowedModes) && cat.allowedModes.length > 0
+                    ? cat.allowedModes
+                    : ['online', 'offline'];
+                return (
                 <motion.div
                   key={cat._id}
                   variants={fadeUp}
@@ -489,16 +494,20 @@ export default function Home() {
 
                   <div className="mt-6 pt-4 border-t border-ink-900/10 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-xs text-ink-500">
-                      <span className="inline-flex items-center gap-1">
-                        <Video className="w-3.5 h-3.5" /> Online
-                      </span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" /> In-Clinic
-                      </span>
+                      {allowed.includes('online') && (
+                        <span className="inline-flex items-center gap-1">
+                          <Video className="w-3.5 h-3.5" /> Online
+                        </span>
+                      )}
+                      {allowed.includes('online') && allowed.includes('offline') && <span>·</span>}
+                      {allowed.includes('offline') && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5" /> In-Clinic
+                        </span>
+                      )}
                     </div>
                     <Link
-                      to="/book"
+                      to={`/book?service=${encodeURIComponent(cat.slug || cat._id)}`}
                       state={{ categoryId: cat._id }}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-sage-700 group-hover:text-sage-800"
                     >
@@ -507,7 +516,8 @@ export default function Home() {
                     </Link>
                   </div>
                 </motion.div>
-              ))}
+                );
+              })}
             </motion.div>
           )}
         </div>
@@ -932,7 +942,7 @@ export default function Home() {
             transition={{ type: 'spring', stiffness: 260, damping: 20 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Back to top"
-            className="fixed bottom-6 right-6 z-40 w-11 h-11 rounded-full bg-gold-gradient bg-gold-gradient-hover text-white shadow-lg flex items-center justify-center transition cursor-pointer"
+            className="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-40 w-11 h-11 rounded-full bg-gold-gradient bg-gold-gradient-hover text-white shadow-lg flex items-center justify-center transition cursor-pointer"
           >
             <ArrowUp className="w-5 h-5" />
           </motion.button>

@@ -65,7 +65,7 @@ const BookingSchema = new mongoose.Schema({
     },
     bookingStatus: {
         type: String,
-        enum: ['awaiting_payment', 'confirmed', 'completed', 'cancelled'],
+        enum: ['awaiting_payment', 'confirmed', 'completed', 'cancelled', 'expired'],
         default: 'awaiting_payment'
     },
     lockExpiresAt: {
@@ -99,6 +99,8 @@ const BookingSchema = new mongoose.Schema({
 
 BookingSchema.index({ bookingDate: 1, 'slotTime.startTime': 1 }, { unique: true, partialFilterExpression: { bookingStatus: { $in: ['confirmed', 'awaiting_payment'] } } })
 
-BookingSchema.index({ lockExpiresAt: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { bookingStatus: 'awaiting_payment' } })
+// NOTE: Do NOT add a TTL index on lockExpiresAt — destructive deletion causes 404s
+// when a Razorpay webhook or /payment/verify arrives shortly after the hold deadline.
+// Expired holds are transitioned softly to bookingStatus: 'expired' via releaseExpiredHolds().
 
 export const Booking = mongoose.model('Booking', BookingSchema)

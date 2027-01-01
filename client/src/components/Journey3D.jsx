@@ -88,7 +88,7 @@ const SCENES = [
     label: 'Clarity',
     image: scene5Img,
     alt: 'Young man standing calmly by a tall sunlit window in a serene home sanctuary with olive plants',
-    objectPosition: 'object-[34%_24%]',
+    objectPosition: 'object-[34%_12%] sm:object-[34%_20%]',
     range: [0.92, 1.0],
     scaleFrom: 1.12,
     scaleTo: 1.01,
@@ -275,7 +275,7 @@ export default function Journey3D() {
     const targets = [0.08, 0.36, 0.62, 0.83, 0.985];
     const rect = wrapperRef.current.getBoundingClientRect();
     const sectionTop = window.scrollY + rect.top;
-    const scrollableDistance = wrapperRef.current.offsetHeight - window.innerHeight;
+    const scrollableDistance = Math.max(wrapperRef.current.offsetHeight - window.innerHeight, 1);
     window.scrollTo({
       top: sectionTop + scrollableDistance * targets[idx],
       behavior: 'smooth',
@@ -357,7 +357,7 @@ export default function Journey3D() {
         </motion.div>
 
         {/* Top-left scene pill */}
-        <div className="pointer-events-none absolute top-22 sm:top-24 left-3.5 sm:left-8 z-20 flex flex-col gap-1.5">
+        <div className="pointer-events-none absolute top-4 sm:top-6 left-3.5 sm:left-8 z-20 flex flex-col gap-1.5">
           <div
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.14em] backdrop-blur-md border transition-colors duration-500 ${
               isDark
@@ -390,7 +390,7 @@ export default function Journey3D() {
         <button
           type="button"
           onClick={skipToWebsite}
-          className={`absolute top-22 sm:top-24 right-3.5 sm:right-8 z-20 inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium backdrop-blur-md border transition-all cursor-pointer ${
+          className={`absolute top-3.5 sm:top-6 right-3.5 sm:right-8 z-20 inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-full text-xs sm:text-[11px] font-medium backdrop-blur-md border transition-all cursor-pointer ${
             isDark
               ? 'bg-ink-900/55 hover:bg-ink-900/75 text-alabaster border-white/20'
               : 'bg-alabaster/85 hover:bg-white text-ink-900 border-ink-900/15'
@@ -412,7 +412,7 @@ export default function Journey3D() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-x-3.5 bottom-22 flex flex-col gap-2 sm:inset-0 sm:block"
+                className="absolute inset-x-3.5 bottom-40 flex flex-col gap-2 sm:inset-0 sm:block"
               >
                 <div className="self-start sm:absolute sm:top-[20%] sm:left-[16%] lg:left-[22%] xl:left-[25%]">
                   <CompactBubble label="Thought" tailSide="right" className="max-w-[230px] sm:max-w-[240px]">
@@ -437,7 +437,7 @@ export default function Journey3D() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-x-3.5 bottom-22 flex flex-col gap-2 sm:inset-0 sm:block"
+                className="absolute inset-x-3.5 bottom-40 flex flex-col gap-2 sm:inset-0 sm:block"
               >
                 <div className="self-start sm:absolute sm:top-[20%] sm:right-[14%] lg:right-[20%]">
                   <CompactBubble label="Thought" tailSide="left" className="max-w-[245px] sm:max-w-[260px]">
@@ -465,8 +465,8 @@ export default function Journey3D() {
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                 className="absolute inset-0"
               >
-                {/* Thought bubble safely below header on mobile, beside client on desktop */}
-                <div className="absolute left-3.5 right-3.5 top-32 flex justify-start sm:right-auto sm:top-[20%] sm:left-[12%] lg:left-[16%]">
+                {/* Thought bubble safely below top bar on mobile, beside client on desktop */}
+                <div className="absolute left-3.5 right-3.5 top-16 flex justify-start sm:right-auto sm:top-[20%] sm:left-[12%] lg:left-[16%]">
                   <CompactBubble label="Thought" tailSide="right" className="max-w-[245px] sm:max-w-[260px]">
                     100% confidential. Online or in-clinic... and I can book at my own pace.
                   </CompactBubble>
@@ -477,7 +477,7 @@ export default function Journey3D() {
                   initial={{ opacity: 0, scale: 0.92, y: 16 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="pointer-events-auto absolute inset-x-3.5 bottom-22 flex justify-center sm:inset-x-auto sm:bottom-[17%] sm:right-[7%] lg:right-[10%]"
+                  className="pointer-events-auto absolute inset-x-3.5 bottom-40 flex justify-center sm:inset-x-auto sm:bottom-[17%] sm:right-[7%] lg:right-[10%]"
                 >
                   <div className="w-full max-w-[275px] sm:w-[300px] sm:max-w-none rounded-2xl overflow-hidden bg-alabaster/96 backdrop-blur-md border border-sage-700/25 shadow-2xl">
                     {/* Browser top chrome */}
@@ -486,7 +486,7 @@ export default function Journey3D() {
                       <span className="w-2 h-2 rounded-full bg-amber-400/90" />
                       <span className="w-2 h-2 rounded-full bg-sage-600/80" />
                       <div className="ml-2 flex-1 bg-white/80 rounded-full px-2.5 py-0.5 text-[9px] text-ink-500 font-medium truncate">
-                        thewellbeing.clinic
+                        thewellbeing.web.app
                       </div>
                     </div>
 
@@ -542,7 +542,7 @@ export default function Journey3D() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-x-3.5 bottom-22 flex flex-col gap-2 sm:inset-0 sm:block"
+                className="absolute inset-x-3.5 bottom-40 flex flex-col gap-2 sm:inset-0 sm:block"
               >
                 {/* Above Client (left side on desktop, stacked cleanly on mobile) */}
                 <div className="self-start sm:absolute sm:top-[16%] sm:left-[13%] lg:left-[18%]">
@@ -574,7 +574,7 @@ export default function Journey3D() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-x-4 bottom-20 sm:bottom-24 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-auto md:right-10 lg:right-16 z-30 flex justify-center md:justify-end"
+              className="absolute inset-x-4 bottom-40 sm:bottom-24 md:bottom-auto md:top-1/2 md:-translate-y-1/2 md:left-auto md:right-10 lg:right-16 z-30 flex justify-center md:justify-end"
             >
               <div className="max-w-sm lg:max-w-md w-full bg-alabaster/85 backdrop-blur-xl rounded-3xl p-5 sm:p-7 border border-white/75 shadow-2xl text-center md:text-left space-y-3.5">
                 <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-sage-700">
@@ -606,7 +606,7 @@ export default function Journey3D() {
         </AnimatePresence>
 
         {/* Bottom compact interactive 5-scene stepper */}
-        <div className="absolute bottom-4 inset-x-3 z-20 flex flex-col items-center gap-1.5">
+        <div className="absolute bottom-[5.75rem] sm:bottom-4 inset-x-3 z-20 flex flex-col items-center gap-1.5">
           <div className="w-40 sm:w-56 h-0.5 rounded-full bg-white/25 overflow-hidden">
             <motion.div
               style={{ scaleX: railScale, transformOrigin: '0% 50%' }}
@@ -627,7 +627,8 @@ export default function Journey3D() {
                   key={s.id}
                   type="button"
                   onClick={() => jumpToScene(s.id)}
-                  className={`px-2.5 sm:px-3 py-1 rounded-full text-[10px] sm:text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  aria-label={`Jump to scene ${s.short}: ${s.label}`}
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-2 sm:py-1 rounded-full text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer ${
                     isCurrent
                       ? 'bg-sage-700 text-white shadow-sm'
                       : isDark

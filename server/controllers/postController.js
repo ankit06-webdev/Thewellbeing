@@ -1,11 +1,25 @@
 import { Post } from "../models/Post.js";
 
+const ALLOWED_POST_STATUSES = ['draft', 'published'];
+
+const isValidHttpUrl = (value) =>
+    typeof value === 'string' && /^https?:\/\//i.test(value.trim());
+
 const publishedPosts = async (req, res) => {
     try {
         const { categoryTag } = req.query
         const filter = { status: 'published' }
-        if (categoryTag) {
-            filter.categoryTag = categoryTag
+        if (categoryTag !== undefined) {
+            if (typeof categoryTag !== 'string') {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid categoryTag filter"
+                })
+            }
+            const cleanTag = categoryTag.trim()
+            if (cleanTag) {
+                filter.categoryTag = cleanTag
+            }
         }
 
         const posts = await Post.find(filter).select('-content').sort('-publishedAt')
@@ -53,7 +67,13 @@ const getAllPostsAdmin = async (req, res) => {
     try {
         const { status } = req.query
         const filter = {}
-        if (status) {
+        if (status !== undefined) {
+            if (typeof status !== 'string' || !ALLOWED_POST_STATUSES.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status filter"
+                })
+            }
             filter.status = status
         }
 
@@ -82,15 +102,31 @@ const createPost = async (req, res) => {
             })
         }
 
+        const cleanCoverUrl = typeof coverImageUrl === 'string' ? coverImageUrl.trim() : ''
+        if (cleanCoverUrl && !isValidHttpUrl(cleanCoverUrl)) {
+            return res.status(400).json({
+                success: false,
+                message: "Cover image URL must start with http:// or https://"
+            })
+        }
+
+        const finalStatus = status === undefined ? 'draft' : status
+        if (typeof finalStatus !== 'string' || !ALLOWED_POST_STATUSES.includes(finalStatus)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid post status"
+            })
+        }
+
         const newPost = await Post.create({
             title,
             slug,
             excerpt,
             content,
-            coverImageUrl,
+            coverImageUrl: cleanCoverUrl,
             categoryTag,
-            status,
-            publishedAt: status === 'published' ? new Date() : null
+            status: finalStatus,
+            publishedAt: finalStatus === 'published' ? new Date() : null
         })
 
         res.status(201).json({
@@ -124,16 +160,50 @@ const updatePost = async (req, res) => {
                 message: "Post not found"
             })
         }
-        const updatedPost = await Post.findByIdAndUpdate(id, {
-            title,
-            slug,
-            excerpt,
-            content,
-            coverImageUrl,
-            categoryTag,
-            status,
-            publishedAt: status === 'published' && !existingPost.publishedAt ? new Date() : existingPost.publishedAt
-        }, { returnDocument: 'after', runValidators: true })
+
+        const updatePayload = {}
+        if (title !== undefined) updatePayload.title = title
+        if (slug !== undefined) updatePayload.slug = slug
+        if (excerpt !== undefined) updatePayload.excerpt = excerpt
+        if (content !== undefined) updatePayload.content = content
+        if (categoryTag !== undefined) updatePayload.categoryTag = categoryTag
+
+        if (coverImageUrl !== undefined) {
+            const cleanCoverUrl = typeof coverImageUrl === 'string' ? coverImageUrl.trim() : ''
+            if (cleanCoverUrl && !isValidHttpUrl(cleanCoverUrl)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Cover image URL must start with http:// or https://"
+                })
+            }
+            updatePayload.coverImageUrl = cleanCoverUrl
+        }
+
+        if (status !== undefined) {
+            if (typeof status !== 'string' || !ALLOWED_POST_STATUSES.includes(status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid post status"
+                })
+            }
+            updatePayload.status = status
+            if (status === 'published' && !existingPost.publishedAt) {
+                updatePayload.publishedAt = new Date()
+            }
+        }
+
+        if (Object.keys(updatePayload).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No valid fields provided to update"
+            })
+        }
+
+        const updatedPost = await Post.findByIdAndUpdate(
+            id,
+            updatePayload,
+            { returnDocument: 'after', runValidators: true }
+        )
 
         if (!updatedPost) {
             return res.status(404).json({

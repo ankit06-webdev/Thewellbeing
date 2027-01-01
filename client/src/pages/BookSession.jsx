@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft,
@@ -18,8 +18,10 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { formatTimeRange12Hour } from '../utils/timeFormat';
 
 const DRAFT_KEY = 'twb_booking_draft';
+const PENDING_KEY = 'twb_pending_booking';
 
 const STEPS = [
   { id: 1, label: 'Service' },
@@ -30,12 +32,20 @@ const STEPS = [
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-function getTodayLocalDate() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+function getTodayIST() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+function getCurrentMinutesIST() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  return hour * 60 + minute;
 }
 
 function normalizeTime(timeStr) {
@@ -53,19 +63,21 @@ function normalizeTime(timeStr) {
 }
 
 function isSlotInPastForToday(selectedDate, startTime) {
-  if (selectedDate !== getTodayLocalDate()) return false;
+  const todayIST = getTodayIST();
+  if (selectedDate < todayIST) return true;
+  if (selectedDate > todayIST) return false;
   const norm = normalizeTime(startTime);
   if (!HH_MM_REGEX.test(norm)) return false;
   const [h, m] = norm.split(':').map(Number);
-  const now = new Date();
-  return h * 60 + m <= now.getHours() * 60 + now.getMinutes();
+  return h * 60 + m <= getCurrentMinutesIST();
 }
 
 function formatReadableDate(dateStr) {
   if (!dateStr) return '';
-  const [y, m, d] = dateStr.split('-').map(Number);
-  if (!y || !m || !d) return dateStr;
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+  const parsed = new Date(`${dateStr}T12:00:00+05:30`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     weekday: 'short',
     day: 'numeric',
     month: 'long',
@@ -97,13 +109,49 @@ function clearDraft() {
   }
 }
 
+function loadPendingBooking() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.razorpayOrderId || !parsed?.lockExpiresAt) return null;
+    // Keep slightly past lock expiry so we can still verify a payment completed near the deadline
+    const expiryMs = new Date(parsed.lockExpiresAt).getTime();
+    if (!Number.isFinite(expiryMs) || Date.now() > expiryMs + 10 * 60 * 1000) {
+      sessionStorage.removeItem(PENDING_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function savePendingBooking(orderInfo) {
+  try {
+    sessionStorage.setItem(PENDING_KEY, JSON.stringify(orderInfo));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearPendingBooking() {
+  try {
+    sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export default function BookSession() {
   const { user, dbUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const serviceQuery = searchParams.get('service') || '';
 
   const savedDraft = useMemo(() => loadDraft(), []);
-  const today = useMemo(() => getTodayLocalDate(), []);
+  const today = useMemo(() => getTodayIST(), []);
 
   const [step, setStep] = useState(() => {
     if (savedDraft?.step && savedDraft.step >= 1 && savedDraft.step <= 4) {
@@ -145,9 +193,15 @@ export default function BookSession() {
   const [error, setError] = useState('');
   const [isInitiating, setIsInitiating] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [pendingBooking, setPendingBooking] = useState(null);
-  const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
+  const [pendingBooking, setPendingBooking] = useState(() => loadPendingBooking());
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(() => {
+    if (!pendingBooking?.lockExpiresAt) return 0;
+    const diffMs = new Date(pendingBooking.lockExpiresAt).getTime() - Date.now();
+    return Math.max(0, Math.floor(diffMs / 1000));
+  });
   const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const checkingStatusRef = useRef(false);
+  const [isReleasingHold, setIsReleasingHold] = useState(false);
 
   const selectedCategory = useMemo(
     () => categories.find((c) => c._id === selectedCategoryId) || null,
@@ -174,11 +228,20 @@ export default function BookSession() {
             : [];
           setCategories(list);
 
-          const preselected = location.state?.categoryId || savedDraft?.selectedCategoryId;
-          if (preselected && list.some((c) => c._id === preselected)) {
-            setSelectedCategoryId(preselected);
-          } else if (list.length > 0 && !preselected) {
-            setSelectedCategoryId(list[0]._id);
+          const matchedByQuery = serviceQuery
+            ? list.find((c) => c.slug === serviceQuery || c._id === serviceQuery)
+            : null;
+          const preselected =
+            matchedByQuery?._id || location.state?.categoryId || savedDraft?.selectedCategoryId;
+          const chosenCat =
+            (preselected && list.find((c) => c._id === preselected)) || list[0] || null;
+          if (chosenCat) {
+            setSelectedCategoryId(chosenCat._id);
+            const allowed =
+              Array.isArray(chosenCat.allowedModes) && chosenCat.allowedModes.length > 0
+                ? chosenCat.allowedModes
+                : ['online', 'offline'];
+            setSessionMode((prev) => (allowed.includes(prev) ? prev : allowed[0]));
           }
         } else {
           setInitError('Unable to load therapy services right now. Please refresh.');
@@ -199,9 +262,58 @@ export default function BookSession() {
     return () => {
       active = false;
     };
-  }, [location.state?.categoryId, savedDraft?.selectedCategoryId]);
+  }, [serviceQuery, location.state?.categoryId, savedDraft?.selectedCategoryId]);
+
+  const releasePendingHold = useCallback(
+    async (orderInfo = pendingBooking) => {
+      const orderId = orderInfo?.razorpayOrderId;
+      let alreadyConfirmed = false;
+      if (user && orderId) {
+        try {
+          const res = await api.post(`/bookings/hold/${encodeURIComponent(orderId)}/release`);
+          alreadyConfirmed = Boolean(res.data?.alreadyConfirmed);
+        } catch {
+          // Best-effort release; expired holds also clear automatically on the server
+        }
+      }
+      if (!alreadyConfirmed) {
+        clearPendingBooking();
+        setPendingBooking(null);
+        setLockSecondsLeft(0);
+      }
+      return { alreadyConfirmed };
+    },
+    [pendingBooking, user]
+  );
+
+  const pendingMatchesSelection = (orderInfo, categoryId, mode, dateStr, slotObj, intakeArr) => {
+    const doc = orderInfo?.data;
+    if (!doc) return false;
+    const docCategoryId =
+      typeof doc.category === 'object' ? doc.category?._id : doc.category;
+    if (String(docCategoryId || '') !== String(categoryId || '')) return false;
+    if (doc.sessionMode !== mode) return false;
+    if (doc.bookingDate !== dateStr) return false;
+    if (
+      normalizeTime(doc.slotTime?.startTime) !== normalizeTime(slotObj?.startTime) ||
+      normalizeTime(doc.slotTime?.endTime) !== normalizeTime(slotObj?.endTime)
+    ) {
+      return false;
+    }
+    const normIntake = (arr) =>
+      JSON.stringify(
+        (Array.isArray(arr) ? arr : []).map((item) => ({
+          q: String(item?.questionText || '').trim(),
+          a: String(item?.answer || '').trim(),
+        }))
+      );
+    return normIntake(doc.intakeResponses) === normIntake(intakeArr);
+  };
 
   const handleSelectCategory = (cat) => {
+    if (cat._id !== selectedCategoryId && pendingBooking) {
+      releasePendingHold(pendingBooking);
+    }
     setSelectedCategoryId(cat._id);
     const allowed =
       Array.isArray(cat.allowedModes) && cat.allowedModes.length > 0
@@ -377,6 +489,66 @@ export default function BookSession() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const checkOrderStatus = useCallback(async (orderId) => {
+    if (!orderId || checkingStatusRef.current) return false;
+    checkingStatusRef.current = true;
+    try {
+      const res = await api.get(`/bookings/status/${encodeURIComponent(orderId)}`);
+      const bookingDoc = res.data?.data || res.data;
+      if (bookingDoc?.bookingStatus === 'confirmed') {
+        clearDraft();
+        clearPendingBooking();
+        setConfirmedBooking(bookingDoc);
+        setPendingBooking(null);
+        setError('');
+        setIsVerifying(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      checkingStatusRef.current = false;
+    }
+  }, []);
+
+  // Re-check order status when returning from a mobile UPI app (GPay/PhonePe/Paytm) or page reload
+  useEffect(() => {
+    const orderId = pendingBooking?.razorpayOrderId;
+    if (!user || !orderId || confirmedBooking) return;
+
+    const initialTimerId = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        checkOrderStatus(orderId);
+      }
+    }, 0);
+
+    const handleReturn = () => {
+      if (document.visibilityState === 'visible') {
+        checkOrderStatus(orderId);
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkOrderStatus(orderId);
+      }
+    }, 3000);
+
+    document.addEventListener('visibilitychange', handleReturn);
+    window.addEventListener('focus', handleReturn);
+    window.addEventListener('pageshow', handleReturn);
+
+    return () => {
+      window.clearTimeout(initialTimerId);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleReturn);
+      window.removeEventListener('focus', handleReturn);
+      window.removeEventListener('pageshow', handleReturn);
+    };
+  }, [user, pendingBooking?.razorpayOrderId, confirmedBooking, checkOrderStatus]);
+
   const handleNextFromStep3 = () => {
     setError('');
     const questions = selectedCategory?.customQuestionnaire || [];
@@ -421,10 +593,13 @@ export default function BookSession() {
         color: '#BF9532', // Previous Sage theme: '#1D6A5B'
       },
       modal: {
-        ondismiss: () => {
-          setError(
-            'Payment window closed. Your slot is still reserved until the timer ends—click "Retry Payment" whenever you are ready.'
-          );
+        ondismiss: async () => {
+          const confirmed = await checkOrderStatus(orderInfo.razorpayOrderId);
+          if (!confirmed) {
+            setError(
+              'Payment window closed. Your slot is still reserved until the timer ends—click "Retry Payment" whenever you are ready.'
+            );
+          }
         },
       },
       handler: async (rzpResponse) => {
@@ -438,15 +613,19 @@ export default function BookSession() {
           });
           const verified = verifyRes.data?.data || verifyRes.data || bookingDoc;
           clearDraft();
+          clearPendingBooking();
           setConfirmedBooking(verified);
           setPendingBooking(null);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
           console.error('Payment verification error:', err);
-          setError(
-            err.response?.data?.message ||
-              'Payment was received, but confirmation verification failed. Please check your Client Portal or email before retrying.'
-          );
+          const confirmed = await checkOrderStatus(rzpResponse.razorpay_order_id);
+          if (!confirmed) {
+            setError(
+              err.response?.data?.message ||
+                'Payment was received, but confirmation verification failed. Please check your Client Portal or email before retrying.'
+            );
+          }
         } finally {
           setIsVerifying(false);
         }
@@ -471,23 +650,46 @@ export default function BookSession() {
       return;
     }
 
-    // Reuse existing held order if lock has not expired
+    const normalizedSlot = {
+      startTime: normalizeTime(selectedSlot.startTime),
+      endTime: normalizeTime(selectedSlot.endTime),
+    };
+    const intakePayload = buildIntakeResponses();
+
+    // Reuse existing held order ONLY if lock is still active AND selection matches
     if (pendingBooking && lockSecondsLeft > 5) {
-      openRazorpayModal(pendingBooking);
-      return;
+      if (
+        pendingMatchesSelection(
+          pendingBooking,
+          selectedCategory._id,
+          sessionMode,
+          selectedDate,
+          normalizedSlot,
+          intakePayload
+        )
+      ) {
+        openRazorpayModal(pendingBooking);
+        return;
+      }
     }
 
     setIsInitiating(true);
     try {
+      // Release any stale held order before initiating a new booking
+      if (pendingBooking) {
+        const { alreadyConfirmed } = await releasePendingHold(pendingBooking);
+        if (alreadyConfirmed) {
+          await checkOrderStatus(pendingBooking.razorpayOrderId);
+          return;
+        }
+      }
+
       const payload = {
         category: selectedCategory._id,
         sessionMode,
         bookingDate: selectedDate,
-        slotTime: {
-          startTime: normalizeTime(selectedSlot.startTime),
-          endTime: normalizeTime(selectedSlot.endTime),
-        },
-        intakeResponses: buildIntakeResponses(),
+        slotTime: normalizedSlot,
+        intakeResponses: intakePayload,
       };
 
       const res = await api.post('/bookings/initiate', payload);
@@ -501,6 +703,7 @@ export default function BookSession() {
       };
 
       setPendingBooking(orderInfo);
+      savePendingBooking(orderInfo);
       openRazorpayModal(orderInfo);
     } catch (err) {
       console.error('Initiate booking failed:', err);
@@ -509,6 +712,8 @@ export default function BookSession() {
         setError('That time slot was just reserved by someone else. Please pick another slot.');
         setSelectedSlot(null);
         setPendingBooking(null);
+        clearPendingBooking();
+        setLockSecondsLeft(0);
         setStep(2);
         fetchSlots(selectedDate);
       } else if (status === 401) {
@@ -525,12 +730,29 @@ export default function BookSession() {
     }
   };
 
-  // Reset slot hold if user goes back to edit date/slot
-  const handlePickDifferentSlot = () => {
-    setPendingBooking(null);
-    setLockSecondsLeft(0);
+  // Release backend slot hold cleanly when user chooses a different slot
+  const handlePickDifferentSlot = async () => {
+    if (isReleasingHold) return;
     setError('');
+    if (pendingBooking) {
+      setIsReleasingHold(true);
+      try {
+        const { alreadyConfirmed } = await releasePendingHold(pendingBooking);
+        if (alreadyConfirmed) {
+          await checkOrderStatus(pendingBooking.razorpayOrderId);
+          return;
+        }
+      } finally {
+        setIsReleasingHold(false);
+      }
+    } else {
+      clearPendingBooking();
+      setLockSecondsLeft(0);
+    }
     setStep(2);
+    if (selectedDate) {
+      fetchSlots(selectedDate);
+    }
   };
 
   // Confirmation view after successful Razorpay verification
@@ -570,14 +792,20 @@ export default function BookSession() {
             <div className="flex justify-between gap-4">
               <span className="text-ink-500">Format</span>
               <span className="font-medium text-ink-900">
-                {sessionMode === 'online' ? 'Online via Google Meet' : 'In-Clinic Visit'}
+                {(confirmedBooking?.sessionMode || sessionMode) === 'online'
+                  ? 'Online via Google Meet'
+                  : 'In-Clinic Visit'}
               </span>
             </div>
             <div className="flex justify-between gap-4">
               <span className="text-ink-500">Date &amp; Time</span>
               <span className="font-medium text-ink-900 text-right">
-                {formatReadableDate(selectedDate)} · {normalizeTime(selectedSlot?.startTime)} –{' '}
-                {normalizeTime(selectedSlot?.endTime)} IST
+                {formatReadableDate(confirmedBooking?.bookingDate || selectedDate)} ·{' '}
+                {formatTimeRange12Hour(
+                  normalizeTime(confirmedBooking?.slotTime?.startTime || selectedSlot?.startTime),
+                  normalizeTime(confirmedBooking?.slotTime?.endTime || selectedSlot?.endTime)
+                )}{' '}
+                IST
               </span>
             </div>
             <div className="flex justify-between gap-4 pt-3 border-t border-ink-900/10">
@@ -586,7 +814,7 @@ export default function BookSession() {
                 ₹{Number(confirmedBooking?.payment?.amountINR || selectedCategory?.priceINR || 0).toLocaleString('en-IN')}
               </span>
             </div>
-            {sessionMode === 'offline' && clinicAddress?.fullAddress && (
+            {(confirmedBooking?.sessionMode || sessionMode) === 'offline' && clinicAddress?.fullAddress && (
               <div className="pt-3 border-t border-ink-900/10 text-xs text-ink-700 leading-relaxed">
                 <span className="font-semibold text-ink-900">Clinic Address: </span>
                 {clinicAddress.fullAddress}
@@ -632,7 +860,7 @@ export default function BookSession() {
           Book your therapy session
         </h1>
         <p className="text-sm text-ink-500">
-          Take your time. Slots are safely held for 10 minutes while you complete payment.
+          Take your time. Slots are held for 10 minutes once you continue to payment.
         </p>
       </div>
 
@@ -646,6 +874,7 @@ export default function BookSession() {
               <button
                 type="button"
                 disabled={item.id > step}
+                aria-label={`Step ${item.id}: ${item.label}${isCompleted ? ' (completed)' : isCurrent ? ' (current)' : ''}`}
                 onClick={() => {
                   if (item.id < step) {
                     setError('');
@@ -803,7 +1032,12 @@ export default function BookSession() {
                             key={value}
                             type="button"
                             disabled={!allowed}
-                            onClick={() => setSessionMode(value)}
+                            onClick={() => {
+                              if (value !== sessionMode && pendingBooking) {
+                                releasePendingHold(pendingBooking);
+                              }
+                              setSessionMode(value);
+                            }}
                             className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition-all ${
                               !allowed
                                 ? 'opacity-45 cursor-not-allowed border-ink-900/10 bg-sand/30'
@@ -858,7 +1092,7 @@ export default function BookSession() {
               >
                 <div className="space-y-1">
                   <h2 className="font-serif text-2xl text-ink-900">2. Pick a date &amp; live time slot</h2>
-                  <p className="text-xs text-ink-500">All times are shown in IST (24-hour HH:MM format).</p>
+                  <p className="text-xs text-ink-500">All times are shown in IST (12-hour AM/PM format).</p>
                 </div>
 
                 <div className="max-w-xs">
@@ -873,6 +1107,9 @@ export default function BookSession() {
                       min={today}
                       value={selectedDate}
                       onChange={(e) => {
+                        if (e.target.value !== selectedDate && pendingBooking) {
+                          releasePendingHold(pendingBooking);
+                        }
                         setSelectedDate(e.target.value);
                         setSelectedSlot(null);
                         setError('');
@@ -920,6 +1157,13 @@ export default function BookSession() {
                             key={`${slot.startTime}-${slot.endTime}`}
                             type="button"
                             onClick={() => {
+                              if (
+                                pendingBooking &&
+                                (slot.startTime !== selectedSlot?.startTime ||
+                                  slot.endTime !== selectedSlot?.endTime)
+                              ) {
+                                releasePendingHold(pendingBooking);
+                              }
                               setSelectedSlot(slot);
                               setError('');
                             }}
@@ -929,7 +1173,7 @@ export default function BookSession() {
                                 : 'border-ink-900/10 bg-alabaster/50 text-ink-900 hover:border-sage-600/50 hover:bg-sage-50'
                             }`}
                           >
-                            {slot.startTime} – {slot.endTime}
+                            {formatTimeRange12Hour(slot.startTime, slot.endTime)}
                           </button>
                         );
                       })}
@@ -990,6 +1234,8 @@ export default function BookSession() {
                         </label>
                         <textarea
                           rows={3}
+                          required={Boolean(q.isRequired)}
+                          aria-required={Boolean(q.isRequired)}
                           value={intakeAnswers[q.questionText] || ''}
                           onChange={(e) =>
                             setIntakeAnswers((prev) => ({
@@ -1089,8 +1335,8 @@ export default function BookSession() {
                   <div className="flex justify-between gap-4">
                     <span className="text-ink-500">Date &amp; Time</span>
                     <span className="font-medium text-ink-900 text-right">
-                      {formatReadableDate(selectedDate)} · {selectedSlot?.startTime} –{' '}
-                      {selectedSlot?.endTime} IST
+                      {formatReadableDate(selectedDate)} ·{' '}
+                      {formatTimeRange12Hour(selectedSlot?.startTime, selectedSlot?.endTime)} IST
                     </span>
                   </div>
                   <div className="flex justify-between gap-4 pt-3 border-t border-ink-900/10 text-base">
@@ -1110,7 +1356,7 @@ export default function BookSession() {
                       type="button"
                       onClick={() => {
                         saveDraft(4);
-                        navigate('/login', { state: { from: '/book' } });
+                        navigate('/login?redirect=/book', { state: { from: '/book' } });
                       }}
                       className="shrink-0 bg-sage-700 hover:bg-sage-800 text-white text-sm font-medium px-5 py-2.5 rounded-full cursor-pointer"
                     >

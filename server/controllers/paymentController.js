@@ -1,7 +1,9 @@
 import crypto from "crypto"
 import { Booking } from "../models/Booking.js"
+import { User } from "../models/User.js"
 import { sendBookingConfirmationEmail, sendAdminNewBookingEmail } from "../services/emailService.js";
 import { createGoogleMeetEvent } from "../services/googleCalendarService.js";
+import { maskMeetLinkOutsideJoinWindow } from "../utils/meetLinkMask.js";
 
 const isValidSignature = (payload, secret, signature) => {
 
@@ -29,8 +31,77 @@ const withTimeout = (promise, ms, label) =>
     ]);
 
 const confirmBookingPayment = async (orderId, paymentId) => {
+    const confirmFields = {
+        bookingStatus: 'confirmed',
+        'payment.paymentId': paymentId,
+        'payment.status': 'paid',
+        'payment.paidAt': new Date(),
+    };
 
-    const updatedBooking = await Booking.findOneAndUpdate({ 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' }, { bookingStatus: 'confirmed', 'payment.paymentId': paymentId, 'payment.status': 'paid', 'payment.paidAt': new Date() }, { returnDocument: 'after' }).populate('client', 'fullName email phone').populate('category', 'title')
+    // Happy path: booking is still within its active awaiting_payment hold
+    let updatedBooking = await Booking.findOneAndUpdate(
+        { 'payment.orderId': orderId, bookingStatus: 'awaiting_payment' },
+        confirmFields,
+        { returnDocument: 'after' }
+    )
+        .populate('client', 'fullName email phone')
+        .populate('category', 'title');
+
+    // Late webhook / verify recovery: if the hold was soft-expired, try to safely reclaim
+    // the slot (the unique partial index guarantees we can never double-book).
+    if (!updatedBooking) {
+        const existing = await Booking.findOne({ 'payment.orderId': orderId });
+        if (!existing) {
+            return { status: 404, success: false, message: "Booking not found", data: null };
+        }
+
+        if (existing.bookingStatus === 'confirmed' || existing.bookingStatus === 'completed') {
+            return { status: 200, success: true, message: "Booking already confirmed", data: existing };
+        }
+
+        if (existing.bookingStatus === 'expired') {
+            try {
+                updatedBooking = await Booking.findOneAndUpdate(
+                    { _id: existing._id, bookingStatus: 'expired' },
+                    confirmFields,
+                    { returnDocument: 'after' }
+                )
+                    .populate('client', 'fullName email phone')
+                    .populate('category', 'title');
+
+                if (updatedBooking) {
+                    console.log(`[PaymentConfirm] Recovered soft-expired booking ${updatedBooking._id} for order ${orderId}`);
+                }
+            } catch (recoverErr) {
+                if (recoverErr?.code === 11000) {
+                    // Another client booked the slot after expiry — preserve captured payment proof!
+                    const recorded = await Booking.findByIdAndUpdate(
+                        existing._id,
+                        {
+                            $set: {
+                                'payment.paymentId': paymentId,
+                                'payment.status': 'paid',
+                                'payment.paidAt': new Date(),
+                            },
+                        },
+                        { returnDocument: 'after' }
+                    );
+                    console.error(
+                        `[PaymentConfirm][DOUBLE_BOOKING_CONFLICT] Payment ${paymentId} captured for expired order ${orderId} (booking ${existing._id}), but slot ${existing.bookingDate} ${existing.slotTime?.startTime} is already taken.`
+                    );
+                    return {
+                        status: 409,
+                        success: false,
+                        message: "Payment was received after your hold expired and the slot has been booked by someone else. Please contact the clinic for priority rescheduling or a refund.",
+                        data: recorded,
+                    };
+                }
+                throw recoverErr;
+            }
+        } else {
+            return { status: 409, success: false, message: `Booking is currently ${existing.bookingStatus}`, data: existing };
+        }
+    }
 
     if (updatedBooking) {
         const needsCalendarEvent =
@@ -82,13 +153,7 @@ const confirmBookingPayment = async (orderId, paymentId) => {
         return { status: 200, success: true, message: 'Booking Confirmed', data: updatedBooking };
     }
 
-    const booking = await Booking.findOne({ 'payment.orderId': orderId })
-    if (booking && booking.bookingStatus === 'confirmed') {
-        return { status: 200, success: true, message: "Booking already confirmed", data: booking };
-
-    }
-    return { status: 404, success: false, message: "Booking not found", data: booking };
-
+    return { status: 404, success: false, message: "Booking not found", data: null };
 }
 
 
@@ -104,16 +169,50 @@ const verifyPayment = async (req, res) => {
             })
         }
 
+        const apiSecret = process.env.RAZORPAY_API_SECRET
+        if (!apiSecret) {
+            console.error('[PaymentVerify] RAZORPAY_API_SECRET is not configured')
+            return res.status(500).json({
+                success: false,
+                message: 'Payment verification is not configured on the server'
+            })
+        }
+
+        const user = await User.findOne({ firebaseUid: req.user.uid }).select('_id').lean()
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            })
+        }
+
+        const ownedBooking = await Booking.findOne({ 'payment.orderId': razorpay_order_id })
+            .select('_id client')
+            .lean()
+        if (!ownedBooking) {
+            return res.status(404).json({
+                success: false,
+                message: 'Booking not found'
+            })
+        }
+        if (String(ownedBooking.client) !== String(user._id)) {
+            return res.status(403).json({
+                success: false,
+                message: 'Access denied for this booking'
+            })
+        }
+
         const body = razorpay_order_id + "|" + razorpay_payment_id
 
-        const isAuthentic = isValidSignature(body, process.env.RAZORPAY_API_SECRET, razorpay_signature)
+        const isAuthentic = isValidSignature(body, apiSecret, razorpay_signature)
 
         if (!isAuthentic) {
             return res.status(400).json({ success: false, message: 'Invalid payment signature' });
         }
 
         const result = await confirmBookingPayment(razorpay_order_id, razorpay_payment_id)
-        return res.status(result.status).json(result)
+        const safeData = result.data ? maskMeetLinkOutsideJoinWindow(result.data, Date.now()) : null
+        return res.status(result.status).json({ ...result, data: safeData })
 
     } catch (error) {
         console.error(error)

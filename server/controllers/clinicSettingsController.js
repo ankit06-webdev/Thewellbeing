@@ -9,6 +9,17 @@ const toMinutes = (hhmm) => {
     return h * 60 + m
 }
 
+const isValidCalendarDate = (dateStr) => {
+    if (typeof dateStr !== 'string' || !YYYY_MM_DD_REGEX.test(dateStr)) return false
+    const [year, month, day] = dateStr.split('-').map(Number)
+    const utcCheck = new Date(Date.UTC(year, month - 1, day))
+    return (
+        utcCheck.getUTCFullYear() === year &&
+        utcCheck.getUTCMonth() === month - 1 &&
+        utcCheck.getUTCDate() === day
+    )
+}
+
 const getClinicSettings = async (req, res) => {
     try {
         const settings = await ClinicSettings.findOne().lean().select('-__v')
@@ -138,6 +149,12 @@ const updateClinicSettings = async (req, res) => {
             let istDateKey
             if (typeof item.date === 'string' && YYYY_MM_DD_REGEX.test(item.date.trim())) {
                 istDateKey = item.date.trim()
+                if (!isValidCalendarDate(istDateKey)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Invalid calendar date found in blockedDates: ${istDateKey}`
+                    })
+                }
                 parsedDate = new Date(`${istDateKey}T12:00:00+05:30`)
             } else {
                 parsedDate = new Date(item.date)

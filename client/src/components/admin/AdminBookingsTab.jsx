@@ -28,12 +28,14 @@ import {
   KpiValueSkeleton,
   RefreshProgressBar,
 } from './AdminSkeleton';
+import { formatTime12Hour, formatTimeRange12Hour } from '../../utils/timeFormat';
 
 const STATUS_BADGES = {
   confirmed: 'bg-sage-100 text-sage-800 border-sage-200',
   completed: 'bg-white text-ink-700 border-ink-900/15',
   awaiting_payment: 'bg-sand text-sage-800 border-sage-200',
   cancelled: 'bg-terracotta-500/10 text-terracotta-500 border-terracotta-500/25',
+  expired: 'bg-sand/70 text-ink-500 border-ink-900/10',
 };
 
 const HH_MM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -55,6 +57,36 @@ function normalizeHHMM(value) {
 
 const getTodayIST = () =>
   new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+function isSessionEndedIST(booking) {
+  if (!booking?.bookingDate) return false;
+  const endTime = normalizeHHMM(
+    booking.slotTime?.endTime || booking.slotTime?.startTime || '23:59'
+  );
+  if (!HH_MM_REGEX.test(endTime)) return false;
+  const endMs = new Date(`${booking.bookingDate}T${endTime}:00+05:30`).getTime();
+  return Number.isFinite(endMs) && Date.now() > endMs;
+}
+
+function getMeetInactiveReason(booking, effectiveStatus) {
+  const status = effectiveStatus || booking?.bookingStatus;
+  if (status === 'completed') return 'Session completed — Google Meet link closed.';
+  if (status === 'cancelled') return 'Session cancelled — Google Meet link disabled.';
+  if (status === 'expired') return 'Hold expired — Google Meet link disabled.';
+  if (status === 'awaiting_payment')
+    return 'Awaiting payment — Google Meet link opens once confirmed.';
+  if (isSessionEndedIST(booking)) return 'Session time has ended — Google Meet link closed.';
+  return '';
+}
+
+function isMeetLinkActive(booking, effectiveStatus) {
+  const status = effectiveStatus || booking?.bookingStatus;
+  return (
+    booking?.sessionMode === 'online' &&
+    status === 'confirmed' &&
+    !isSessionEndedIST(booking)
+  );
+}
 
 function formatCompactDate(dateStr) {
   if (!dateStr) return '—';
@@ -517,7 +549,8 @@ export default function AdminBookingsTab() {
                   const badgeStyle =
                     STATUS_BADGES[booking.bookingStatus] || STATUS_BADGES.confirmed;
                   const hasValidMeet =
-                    isOnline && /^https?:\/\//i.test((booking.googleMeetLink || '').trim());
+                    isMeetLinkActive(booking) &&
+                    /^https?:\/\//i.test((booking.googleMeetLink || '').trim());
 
                   return (
                     <tr
@@ -558,7 +591,7 @@ export default function AdminBookingsTab() {
                           {formatCompactDate(booking.bookingDate)}
                         </div>
                         <div className="text-[11px] text-ink-500 tabular-nums">
-                          {startTime} – {endTime}
+                          {formatTimeRange12Hour(startTime, endTime)}
                         </div>
                       </td>
 
@@ -639,7 +672,9 @@ export default function AdminBookingsTab() {
                       </span>
                     </div>
                     <div className="text-[11px] text-ink-500 flex items-center gap-2 truncate tabular-nums">
-                      <span>{formatCompactDate(booking.bookingDate)} · {startTime}</span>
+                      <span>
+                        {formatCompactDate(booking.bookingDate)} · {formatTime12Hour(startTime)}
+                      </span>
                       <span>· {isOnline ? 'Online' : 'In-Clinic'}</span>
                     </div>
                   </div>
@@ -702,6 +737,13 @@ export default function AdminBookingsTab() {
             selectedBooking.googleMeetLink ??
             ''
           ).trim();
+          const effectiveStatus =
+            statusDraft[selectedBooking._id] ?? selectedBooking.bookingStatus;
+          const meetIsActive = isMeetLinkActive(selectedBooking, effectiveStatus);
+          const meetInactiveReason = getMeetInactiveReason(
+            selectedBooking,
+            effectiveStatus
+          );
 
           return (
             <motion.div
@@ -757,7 +799,7 @@ export default function AdminBookingsTab() {
                       <span>· {formatCompactDate(selectedBooking.bookingDate)}</span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3 h-3 text-sage-700" />
-                        {startTime} – {endTime} IST
+                        {formatTimeRange12Hour(startTime, endTime)} IST
                       </span>
                     </div>
                   </div>
@@ -816,31 +858,40 @@ export default function AdminBookingsTab() {
                     {isOnline && (
                       <div className="space-y-2">
                         <label className="block text-xs font-medium text-ink-700">
-                          Google Meet Link (visible in Client Portal)
+                          Google Meet Link {meetIsActive ? '(visible in Client Portal)' : '(closed)'}
                         </label>
-                        <input
-                          type="url"
-                          value={meetDraft[selectedBooking._id] ?? ''}
-                          onChange={(e) =>
-                            setMeetDraft((prev) => ({
-                              ...prev,
-                              [selectedBooking._id]: e.target.value,
-                            }))
-                          }
-                          placeholder="https://meet.google.com/xxx-xxxx-xxx"
-                          className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
-                        />
-                        {/^https?:\/\//i.test(draftMeet) && (
-                          <a
-                            href={draftMeet}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3.5 py-2 rounded-full transition-colors"
-                          >
-                            <Video className="w-3.5 h-3.5 text-sage-700" />
-                            <span>Join Google Meet</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                        {meetIsActive ? (
+                          <>
+                            <input
+                              type="url"
+                              value={meetDraft[selectedBooking._id] ?? ''}
+                              onChange={(e) =>
+                                setMeetDraft((prev) => ({
+                                  ...prev,
+                                  [selectedBooking._id]: e.target.value,
+                                }))
+                              }
+                              placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                              className="w-full px-3 py-2 rounded-xl border border-ink-900/15 bg-alabaster/40 text-sm text-ink-900 focus:outline-none focus:ring-2 focus:ring-sage-600/30"
+                            />
+                            {/^https?:\/\//i.test(draftMeet) && (
+                              <a
+                                href={draftMeet}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-sage-800 bg-sage-50 hover:bg-sage-100 border border-sage-200 px-3.5 py-2 rounded-full transition-colors"
+                              >
+                                <Video className="w-3.5 h-3.5 text-sage-700" />
+                                <span>Join Google Meet</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </>
+                        ) : (
+                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-sand/50 border border-ink-900/10 text-xs text-ink-600">
+                            <Lock className="w-3.5 h-3.5 text-ink-500 shrink-0" />
+                            <span>{meetInactiveReason}</span>
+                          </div>
                         )}
                       </div>
                     )}

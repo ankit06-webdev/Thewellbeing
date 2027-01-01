@@ -42,10 +42,24 @@ function getFriendlyError(error) {
 }
 
 export default function Login() {
-  const { user, syncDbUser } = useAuth();
+  const { user, dbUser, authLoading, syncDbUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTarget = location.state?.from?.pathname || location.state?.from || '/portal';
+  const redirectParam = new URLSearchParams(location.search).get('redirect') || '';
+  const safeQueryRedirect =
+    redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '';
+  const explicitRedirect =
+    location.state?.from?.pathname || location.state?.from || safeQueryRedirect || '';
+  const redirectTarget =
+    explicitRedirect || (dbUser?.role === 'admin' ? '/admin' : '/portal');
+
+  const getPostLoginPath = (account) => {
+    if (account?.role === 'admin') {
+      if (explicitRedirect && explicitRedirect !== '/portal') return explicitRedirect;
+      return '/admin';
+    }
+    return explicitRedirect || '/portal';
+  };
 
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [fullName, setFullName] = useState('');
@@ -58,10 +72,16 @@ export default function Login() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (user && !submitting && !googleLoading) {
-      navigate(redirectTarget, { replace: true });
+    if (user && !authLoading && dbUser && !submitting && !googleLoading) {
+      const target =
+        dbUser.role === 'admin'
+          ? explicitRedirect && explicitRedirect !== '/portal'
+            ? explicitRedirect
+            : '/admin'
+          : explicitRedirect || '/portal';
+      navigate(target, { replace: true });
     }
-  }, [user, submitting, googleLoading, navigate, redirectTarget]);
+  }, [user, dbUser, authLoading, submitting, googleLoading, navigate, explicitRedirect]);
 
   const handleGoogleSignIn = async () => {
     setError('');
@@ -69,8 +89,12 @@ export default function Login() {
     setGoogleLoading(true);
     try {
       const result = await signInWithPopup(auth, provider);
-      await syncDbUser(result.user);
-      navigate(redirectTarget, { replace: true });
+      const syncedUser = await syncDbUser(result.user);
+      if (!syncedUser) {
+        setError('Signed in, but could not verify your account role right now. Please try again.');
+        return;
+      }
+      navigate(getPostLoginPath(syncedUser), { replace: true });
     } catch (err) {
       setError(getFriendlyError(err));
     } finally {
@@ -102,15 +126,20 @@ export default function Login() {
 
     setSubmitting(true);
     try {
+      let syncedUser = null;
       if (mode === 'signin') {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-        await syncDbUser(cred.user);
+        syncedUser = await syncDbUser(cred.user);
       } else {
         const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(cred.user, { displayName: fullName.trim() });
-        await syncDbUser(cred.user, true);
+        syncedUser = await syncDbUser(cred.user, true);
       }
-      navigate(redirectTarget, { replace: true });
+      if (!syncedUser) {
+        setError('Signed in, but could not verify your account role right now. Please try again.');
+        return;
+      }
+      navigate(getPostLoginPath(syncedUser), { replace: true });
     } catch (err) {
       setError(getFriendlyError(err));
     } finally {
